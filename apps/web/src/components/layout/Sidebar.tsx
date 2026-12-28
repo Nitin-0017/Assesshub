@@ -1,6 +1,7 @@
 import { motion } from 'motion/react'
 import {
   BarChart3,
+  Bot,
   ChevronLeft,
   ChevronRight,
   Compass,
@@ -15,6 +16,7 @@ import { useApp } from '../../context/AppContext'
 
 const NAV_ITEMS = [
   { path: '/', label: 'Overview', icon: LayoutGrid },
+  { path: '/agent', label: 'Agent', icon: Bot },
   { path: '/discovery', label: 'Discovery', icon: Compass },
   { path: '/leads', label: 'Leads', icon: Users },
   { path: '/outreach', label: 'Outreach', icon: Mail },

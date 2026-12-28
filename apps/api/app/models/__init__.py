@@ -9,6 +9,7 @@ from app.models.classification import (
     BenchmarkRun,
     SignalClassification,
 )
+from app.models.agent import AgentAccountRun, AgentRun, AgentStep
 
 __all__ = [
     "Account",
@@ -20,4 +21,7 @@ __all__ = [
     "AccountClassification",
     "BenchmarkRun",
     "BenchmarkCaseResult",
+    "AgentRun",
+    "AgentAccountRun",
+    "AgentStep",
 ]

@@ -222,6 +222,60 @@ export interface ApiBenchmarkRun {
   created_at: string
 }
 
+export interface ApiAgentRun {
+  id: number
+  product_id: string
+  status: string
+  selected_accounts: string[]
+  max_research_rounds: number
+  max_queries_per_account: number
+  started_at: string
+  completed_at: string | null
+  total_accounts: number
+  completed_accounts: number
+  total_search_calls: number
+  total_llm_calls: number
+  total_evidence_discovered: number
+  total_eligible_evidence: number
+  total_duplicates_skipped: number
+  total_errors: number
+  current_account_id: string | null
+  current_action: string | null
+  stop_reason: string | null
+}
+
+export interface ApiAgentAccountRun {
+  id: number
+  agent_run_id: number
+  account_id: string
+  research_rounds: number
+  queries_executed: number
+  search_calls: number
+  llm_calls: number
+  evidence_discovered: number
+  duplicates_skipped: number
+  final_intent: string | null
+  final_evidence_status: string | null
+  stop_reason: string | null
+  status: string
+}
+
+export interface ApiAgentStep {
+  id: number
+  agent_run_id: number
+  account_id: string | null
+  step_number: number
+  action: string
+  tool_name: string | null
+  decision_reason: string
+  input_summary: string | null
+  output_summary: string | null
+  status: string
+  started_at: string
+  completed_at: string | null
+  error_message: string | null
+}
+
 export interface ApiAuditRow {
   lead_id: string
   account_id: string | null
@@ -313,4 +367,21 @@ export const api = {
   getBenchmarkRunCases: (runId: number) =>
     request<ApiBenchmarkCase[]>(`/api/evaluation/benchmark-runs/${runId}/cases`),
   getEvidenceAudit: () => request<ApiAuditRow[]>('/api/evaluation/audit'),
+  startAgentRun: (payload: {
+    product_id: string
+    account_ids: string[]
+    max_research_rounds: number
+    max_queries_per_account: number
+  }) =>
+    request<ApiAgentRun>('/api/agent/runs', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  getAgentRuns: () => request<ApiAgentRun[]>('/api/agent/runs'),
+  getAgentRun: (runId: number) => request<ApiAgentRun>(`/api/agent/runs/${runId}`),
+  getAgentRunSteps: (runId: number) => request<ApiAgentStep[]>(`/api/agent/runs/${runId}/steps`),
+  getAgentRunAccounts: (runId: number) =>
+    request<ApiAgentAccountRun[]>(`/api/agent/runs/${runId}/accounts`),
+  cancelAgentRun: (runId: number) =>
+    request<ApiAgentRun>(`/api/agent/runs/${runId}/cancel`, { method: 'POST' }),
 }

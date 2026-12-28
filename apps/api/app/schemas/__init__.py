@@ -3,7 +3,15 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 
-IntentLabel = Literal["Hot", "Warm", "Low intent", "Needs review"]
+IntentLabel = Literal[
+    "Hot",
+    "Warm",
+    "Low",
+    "Low intent",
+    "Needs Review",
+    "Needs review",
+    "Excluded",
+]
 LeadStatus = Literal["New", "Reviewed", "Outreach Ready", "Contacted", "Archived"]
 
 

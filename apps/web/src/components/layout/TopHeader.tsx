@@ -7,6 +7,10 @@ const ROUTE_META: Record<string, { label: string; context: string }> = {
     label: 'Overview',
     context: 'Database-backed sales intelligence',
   },
+  '/agent': {
+    label: 'Agent Control',
+    context: 'Autonomous lead intelligence orchestrator',
+  },
   '/discovery': {
     label: 'Discovery',
     context: 'Target accounts & persisted run history',

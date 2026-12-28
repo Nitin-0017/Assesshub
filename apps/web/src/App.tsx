@@ -4,6 +4,7 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-route
 import { AppProvider } from './context/AppContext'
 import { AppLayout } from './components/layout/AppLayout'
 import { OverviewPage } from './pages/OverviewPage'
+import { AgentPage } from './pages/AgentPage'
 import { DiscoveryPage } from './pages/DiscoveryPage'
 import { LeadsPage } from './pages/LeadsPage'
 import { OutreachPage } from './pages/OutreachPage'
@@ -16,6 +17,7 @@ function AnimatedRoutes() {
     <AnimatePresence mode="wait">
       <Routes location={location} key={location.pathname}>
         <Route path="/" element={<OverviewPage />} />
+        <Route path="/agent" element={<AgentPage />} />
         <Route path="/discovery" element={<DiscoveryPage />} />
         <Route path="/leads" element={<LeadsPage />} />
         <Route path="/outreach" element={<OutreachPage />} />

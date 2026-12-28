@@ -2,6 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
 from app.routers import router
+from app.routers.agent import router as agent_router
 from app.routers.classification import router as classification_router
 
 
@@ -25,3 +26,4 @@ app.add_middleware(
 
 app.include_router(router)
 app.include_router(classification_router)
+app.include_router(agent_router)
