@@ -1,0 +1,214 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+
+  /* Brand & Accent */
+  --color-brand: #6545e8;
+  --color-brand-hover: #5537d4;
+  --color-brand-soft: #f2effe;
+  --color-accent: #5268f5;
+
+  /* Dark Sidebar Surfaces */
+  --color-sidebar: #101126;
+  --color-sidebar-elevated: #17152f;
+  --color-sidebar-border: #252342;
+  --color-sidebar-text: #c7c9e0;
+  --color-sidebar-muted: #7f82a3;
+
+  /* Workspace Surfaces */
+  --color-canvas: #f7f7fc;
+  --color-surface: #ffffff;
+  --color-surface-subtle: #fbfbfe;
+  --color-border-subtle: #e9e8f2;
+  --color-border-strong: #d7d5e7;
+
+  /* Text */
+  --color-ink: #17182b;
+  --color-ink-secondary: #74768c;
+  --color-ink-muted: #989ab0;
+
+  /* Semantic Intent */
+  --color-hot-bg: #fef2f2;
+  --color-hot-text: #c9302c;
+  --color-hot-border: #fad2d2;
+
+  --color-warm-bg: #fffbeb;
+  --color-warm-text: #b96d08;
+  --color-warm-border: #f8e2a3;
+
+  --color-low-bg: #f3f4f8;
+  --color-low-text: #565a6e;
+  --color-low-border: #e2e4ec;
+
+  --color-review-bg: #f4f1ff;
+  --color-review-text: #5b3fd4;
+  --color-review-border: #ddd5fb;
+
+  /* Radii & Shadows */
+  --radius-card: 14px;
+  --radius-control: 10px;
+  --shadow-card: 0 1px 2px rgba(23, 24, 43, 0.04), 0 4px 14px -6px rgba(23, 24, 43, 0.06);
+  --shadow-card-hover: 0 2px 6px rgba(23, 24, 43, 0.05), 0 10px 24px -8px rgba(101, 69, 232, 0.12);
+  --shadow-panel: -12px 0 48px rgba(16, 17, 38, 0.16);
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    color: var(--color-ink);
+    background-color: var(--color-canvas);
+  }
+
+  button:not(:disabled),
+  a[href] {
+    cursor: pointer;
+  }
+
+  *:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--color-brand) 65%, transparent);
+    outline-offset: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Hero Aurora subtle drift */
+@keyframes auroraDriftA {
+  0%, 100% {
+    transform: translate3d(-6%, -4%, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(8%, 6%, 0) scale(1.08);
+  }
+}
+
+@keyframes auroraDriftB {
+  0%, 100% {
+    transform: translate3d(5%, 5%, 0) scale(1.04);
+  }
+  50% {
+    transform: translate3d(-7%, -6%, 0) scale(0.96);
+  }
+}
+
+@keyframes waveShift {
+  0%, 100% {
+    transform: translateX(0);
+  }
+  50% {
+    transform: translateX(-3%);
+  }
+}
+
+.aurora-blob-a {
+  animation: auroraDriftA 18s ease-in-out infinite;
+}
+
+.aurora-blob-b {
+  animation: auroraDriftB 22s ease-in-out infinite;
+}
+
+.aurora-wave {
+  animation: waveShift 24s ease-in-out infinite;
+}
+
+/* Shimmer loading state for outreach generation */
+@keyframes shimmerSweep {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.skeleton-shimmer {
+  background: linear-gradient(
+    90deg,
+    #f0eff8 25%,
+    #e5e2f5 50%,
+    #f0eff8 75%
+  );
+  background-size: 200% 100%;
+  animation: shimmerSweep 1.6s ease-in-out infinite;
+}
+
+/* Discovery orbital rotation */
+@keyframes orbitSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes orbitSpinReverse {
+  from {
+    transform: rotate(360deg);
+  }
+  to {
+    transform: rotate(0deg);
+  }
+}
+
+.orbit-ring-slow {
+  animation: orbitSpin 26s linear infinite;
+}
+
+.orbit-ring-reverse {
+  animation: orbitSpinReverse 38s linear infinite;
+}
+
+/* AI Orb internal swirl */
+@keyframes orbSwirl {
+  0%, 100% {
+    transform: rotate(0deg) scale(1);
+    opacity: 0.92;
+  }
+  50% {
+    transform: rotate(180deg) scale(1.06);
+    opacity: 1;
+  }
+}
+
+.orb-swirl {
+  animation: orbSwirl 14s ease-in-out infinite;
+}
+
+/* Thin subtle scrollbar */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #d5d4e6;
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #b8b6d1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aurora-blob-a,
+  .aurora-blob-b,
+  .aurora-wave,
+  .skeleton-shimmer,
+  .orbit-ring-slow,
+  .orbit-ring-reverse,
+  .orb-swirl {
+    animation: none !important;
+  }
+}
