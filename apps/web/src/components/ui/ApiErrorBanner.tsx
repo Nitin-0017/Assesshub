@@ -1,6 +1,5 @@
 import { AlertCircle, RefreshCw } from 'lucide-react'
 import { useApp } from '../../context/AppContext'
-import { API_BASE_URL } from '../../lib/api'
 
 export function ApiErrorBanner() {
   const { apiState, apiError, refreshAll, isLoading } = useApp()
@@ -14,13 +13,9 @@ export function ApiErrorBanner() {
       <div className="flex items-start gap-2.5">
         <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
         <div>
-          <p className="font-semibold">
-            {apiState === 'degraded'
-              ? 'API reachable, database unavailable'
-              : 'Unable to reach AssessHub API'}
-          </p>
+          <p className="font-semibold">Unable to load your workspace data.</p>
           <p className="mt-0.5 text-[12px] text-rose-800/90">
-            {apiError ?? `No response from ${API_BASE_URL}. Start PostgreSQL and FastAPI to load live data.`}
+            {apiError ?? "We couldn't connect to the intelligence service. Please try again."}
           </p>
         </div>
       </div>

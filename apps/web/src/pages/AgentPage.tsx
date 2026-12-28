@@ -182,7 +182,7 @@ export function AgentPage() {
 
         <span className="inline-flex w-fit items-center gap-1.5 rounded-full border border-[#DDD5FB] bg-[#F4F1FF] px-3 py-1 text-[12px] font-medium text-[#5B3FD4]">
           <Bot className="h-3.5 w-3.5" />
-          5 allowlisted tools · PostgreSQL persisted
+          Allowlisted tools · Persistent execution history
         </span>
       </div>
 

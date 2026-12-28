@@ -57,7 +57,7 @@ export function DiscoveryPage() {
     setSubmitting(true)
     const run = await createDiscoveryRun(
       selectedProductId,
-      note.trim() || 'Phase 3 discovery run',
+      note.trim() || 'Discovery run',
     )
     setNote('')
     setSubmitting(false)
@@ -206,7 +206,7 @@ export function DiscoveryPage() {
             {[
               { icon: Search, text: 'Approved public sources only; respects robots.txt' },
               { icon: ShieldCheck, text: 'Deterministic SHA-256 duplicate prevention' },
-              { icon: Sparkles, text: 'Provisional "Needs review" until Phase 4 scoring' },
+              { icon: Sparkles, text: 'Automatic intent scoring & evidence review' },
             ].map((item) => {
               const Icon = item.icon
               return (
@@ -234,7 +234,7 @@ export function DiscoveryPage() {
                 {latestRun ? `Run #${latestRun.id} telemetry` : 'Research Engine'}
               </h3>
               <p className="mt-1 max-w-[260px] text-[12.5px] text-[#A8ABD0]">
-                All metrics below come directly from PostgreSQL discovery run records.
+                All metrics below reflect your workspace discovery run history.
               </p>
             </div>
           </div>

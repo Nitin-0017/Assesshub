@@ -99,9 +99,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setApiState('offline')
       setHealth(null)
       setApiError(
-        err instanceof Error
+        err instanceof Error && !/failed to fetch|networkerror|localhost/i.test(err.message)
           ? err.message
-          : 'Unable to reach AssessHub API. Ensure FastAPI and PostgreSQL are running.',
+          : "We couldn't connect to the intelligence service. Please try again.",
       )
     } finally {
       setIsLoading(false)
@@ -138,9 +138,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setApiState('offline')
         setHealth(null)
         setApiError(
-          err instanceof Error
+          err instanceof Error && !/failed to fetch|networkerror|localhost/i.test(err.message)
             ? err.message
-            : 'Unable to reach AssessHub API. Ensure FastAPI and PostgreSQL are running.',
+            : "We couldn't connect to the intelligence service. Please try again.",
         )
       })
       .finally(() => {

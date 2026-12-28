@@ -32,14 +32,14 @@ export function OverviewPage() {
     {
       label: 'Accounts seeded',
       value: summary?.accounts_total ?? 0,
-      hint: 'From Targets sheet',
+      hint: 'Target accounts monitored',
       icon: Building2,
       tint: 'bg-[#F2EFFE] text-[#6545E8]',
     },
     {
       label: 'Live leads',
       value: summary?.leads_total ?? 0,
-      hint: 'Stored in PostgreSQL',
+      hint: 'Discovered opportunities',
       icon: Radar,
       tint: 'bg-[#EEF2FF] text-[#5268F5]',
     },
@@ -96,7 +96,7 @@ export function OverviewPage() {
 
         <span className="inline-flex w-fit items-center gap-1.5 rounded-full border border-[#DDD5FB] bg-[#F4F1FF] px-3 py-1 text-[12px] font-medium text-[#5B3FD4]">
           <Database className="h-3.5 w-3.5" />
-          Phase 2 · Live API &amp; DB foundation
+          Intelligence Workspace
         </span>
       </div>
 
@@ -205,7 +205,7 @@ export function OverviewPage() {
                 Priority opportunities
               </h3>
               <p className="mt-0.5 text-[12.5px] text-[#74768C]">
-                Live records stored in PostgreSQL
+                Evidence-backed opportunities
               </p>
             </div>
             <Link
@@ -232,7 +232,7 @@ export function OverviewPage() {
               </h4>
               <p className="mt-1 max-w-[340px] text-[12.5px] leading-relaxed text-[#74768C]">
                 Synthetic test fixtures (`T01`–`T12`) are kept strictly separate on the Evaluation
-                page. Live discovery runs in Phase 3.
+                page. Run the intelligence agent to discover relevant opportunities.
               </p>
               <Link
                 to="/evaluation"

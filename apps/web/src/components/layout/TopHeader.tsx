@@ -5,7 +5,7 @@ import { useApp } from '../../context/AppContext'
 const ROUTE_META: Record<string, { label: string; context: string }> = {
   '/': {
     label: 'Overview',
-    context: 'Database-backed sales intelligence',
+    context: 'AI-powered sales intelligence',
   },
   '/agent': {
     label: 'Agent Control',
@@ -58,7 +58,7 @@ export function TopHeader({ onOpenMobile }: { onOpenMobile: () => void }) {
               style: 'border-[#E9E8F2] bg-[#F7F7FC] text-[#5D5F75]',
             }
           : {
-              label: 'API offline',
+              label: 'Service unavailable',
               dot: 'bg-rose-500',
               style: 'border-rose-200 bg-rose-50 text-rose-700',
             }

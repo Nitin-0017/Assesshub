@@ -166,7 +166,7 @@ export function Sidebar({
             <div className="mb-2.5 flex items-center gap-2 rounded-lg bg-white/[0.04] px-2.5 py-1.5 ring-1 ring-white/[0.06]">
               <span className="h-1.5 w-1.5 rounded-full bg-amber-400" aria-hidden="true" />
               <span className="text-[11px] font-medium text-[#B8BBE0]">
-                Phase 2 · API &amp; DB
+                Workspace Active
               </span>
             </div>
           )}

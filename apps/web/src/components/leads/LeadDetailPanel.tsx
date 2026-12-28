@@ -178,7 +178,7 @@ export function LeadDetailPanel({
                       }`}
                     >
                       {lead.classification_eligible
-                        ? 'Eligible for Phase 4'
+                        ? 'Classification eligible'
                         : 'Not eligible (needs verified date)'}
                     </span>
                     {lead.retrieved_date && (

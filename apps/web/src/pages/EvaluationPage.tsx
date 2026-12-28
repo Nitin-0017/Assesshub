@@ -108,7 +108,7 @@ export function EvaluationPage() {
             Benchmark &amp; Evidence Audit
           </h1>
           <p className="mt-1 text-[14.5px] text-[#74768C]">
-            Synthetic benchmark fixtures and live PostgreSQL evidence audit kept strictly separate.
+            Synthetic benchmark fixtures and live evidence audit kept strictly separate.
           </p>
         </div>
 
@@ -123,13 +123,13 @@ export function EvaluationPage() {
         </button>
       </div>
 
-      {/* SECTION 1: LIVE EVIDENCE AUDIT (PostgreSQL) */}
+      {/* SECTION 1: LIVE EVIDENCE AUDIT */}
       <section className="mb-8 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Database className="h-4 w-4 text-[#6545E8]" />
             <h2 className="text-[17px] font-semibold text-[#17182B]">
-              Live Evidence Evaluation (PostgreSQL)
+              Live Evidence Evaluation
             </h2>
           </div>
           <span className="rounded-full bg-[#EEF2FF] px-2.5 py-0.5 text-[11.5px] font-medium text-[#4353C6]">
@@ -496,7 +496,7 @@ export function EvaluationPage() {
                 <tr>
                   <td colSpan={5} className="py-12 text-center text-[13px] text-[#74768C]">
                     <ShieldAlert className="mx-auto mb-2 h-5 w-5 text-[#989AB0]" />
-                    No benchmark fixtures loaded from PostgreSQL.
+                    No benchmark fixtures available yet.
                   </td>
                 </tr>
               )}

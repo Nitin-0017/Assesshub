@@ -143,7 +143,7 @@ export function LeadsPage() {
             Qualified opportunities
           </h1>
           <p className="mt-1 text-[14.5px] text-[#74768C]">
-            Live records fetched from PostgreSQL via FastAPI.
+            Evidence-backed opportunities with verified source links and intent scores.
           </p>
         </div>
 
@@ -340,7 +340,7 @@ export function LeadsPage() {
             </h3>
             <p className="mt-1 max-w-[360px] text-[13px] text-[#74768C]">
               {leads.length === 0
-                ? 'This table shows real PostgreSQL leads only. Synthetic benchmark fixtures (T01–T12) stay on the Evaluation page.'
+                ? 'Run the intelligence agent to discover relevant opportunities.'
                 : 'Try clearing your search query or adjusting intent and status filters.'}
             </p>
             {leads.length > 0 && (
