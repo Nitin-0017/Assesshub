@@ -1,0 +1,46 @@
+# Render Blueprint for AssessHub Intelligence
+# Single-instance backend web service + managed PostgreSQL database.
+# Never commit real secret values to this file.
+
+databases:
+  - name: assesshub-db
+    databaseName: assesshub
+    user: assesshub
+    plan: free
+    region: singapore
+    postgresMajorVersion: "16"
+
+services:
+  - type: web
+    name: assesshub-api
+    runtime: python
+    rootDir: apps/api
+    plan: free
+    region: singapore
+    numInstances: 1
+    buildCommand: pip install -r requirements.txt
+    preDeployCommand: alembic upgrade head
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: assesshub-db
+          property: connectionString
+      - key: CORS_ORIGINS
+        sync: false
+      - key: TAVILY_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GROQ_MODEL
+        value: openai/gpt-oss-20b
+      - key: SEARCH_PROVIDER
+        value: tavily
+      - key: LLM_PROVIDER
+        value: groq
+      - key: DEMO_ACCESS_TOKEN
+        sync: false

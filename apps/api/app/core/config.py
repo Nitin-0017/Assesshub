@@ -14,6 +14,8 @@ class Settings(BaseSettings):
 
     app_name: str = "AssessHub Intelligence API"
     app_version: str = "0.3.0"
+    environment: str = "development"
+    demo_access_token: str = ""
     database_url: str = "postgresql+psycopg://assesshub:assesshub_dev_password@localhost:5432/assesshub"
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
     workbook_path: str = str(ROOT_DIR / "docs" / "AssessHub_Project_1_Starter_Data_Pack.xlsx")
@@ -38,6 +40,19 @@ class Settings(BaseSettings):
     intent_recency_days: int = 90
     hot_recency_days: int = 30
     classification_version: str = "phase4-v1"
+
+    @property
+    def is_production(self) -> bool:
+        return self.environment.strip().lower() in ("prod", "production")
+
+    @property
+    def normalized_database_url(self) -> str:
+        url = (self.database_url or "").strip()
+        if url.startswith("postgres://"):
+            return "postgresql+psycopg://" + url[len("postgres://") :]
+        if url.startswith("postgresql://"):
+            return "postgresql+psycopg://" + url[len("postgresql://") :]
+        return url
 
     @property
     def cors_origin_list(self) -> list[str]:

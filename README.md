@@ -110,6 +110,10 @@ apps/api/.venv/bin/pytest -c apps/api/pytest.ini apps/api/tests -v
 npm --prefix apps/web run build && npm --prefix apps/web run lint
 ```
 
+## Deployment
+
+AssessHub is configured for **Vercel** (frontend SPA), **Render Web Service** (single-instance FastAPI), and **Render PostgreSQL 16**. See [DEPLOYMENT.md](DEPLOYMENT.md), [render.yaml](render.yaml), and [apps/web/vercel.json](apps/web/vercel.json).
+
 ## Additional Documentation
 
 - [FINAL_EVALUATION.md](FINAL_EVALUATION.md) — measured 10-company live evaluation (`A01`–`A10`), DM verification counts, outreach validation results, and known limitations.

@@ -8,10 +8,12 @@ def _make_engine(url: str):
     kwargs: dict = {"pool_pre_ping": True}
     if url.startswith("sqlite"):
         kwargs["connect_args"] = {"check_same_thread": False}
+    else:
+        kwargs.update({"pool_size": 5, "max_overflow": 10, "pool_recycle": 300})
     return create_engine(url, **kwargs)
 
 
-engine = _make_engine(settings.database_url)
+engine = _make_engine(settings.normalized_database_url)
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)
 
 
