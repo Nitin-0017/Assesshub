@@ -35,13 +35,19 @@ export interface ApiLead {
   id: number
   lead_id: string
   account_id: string | null
+  discovery_run_id: number | null
   company_name: string
   product_id: string | null
   event_summary: string
   published_date: string | null
+  source_title: string | null
+  source_domain: string | null
   exact_source_url: string | null
+  canonical_url: string | null
   intent_label: string
   reason: string
+  confidence: number | null
+  missing_evidence: string[]
   buyer_role: string | null
   verified_contact: string | null
   outreach_draft: string | null
@@ -53,14 +59,6 @@ export interface ApiLead {
   updated_at: string
 }
 
-export interface PaginatedLeadsResponse {
-  items: ApiLead[]
-  total: number
-  page: number
-  page_size: number
-  total_pages: number
-}
-
 export interface ApiDiscoveryRun {
   id: number
   product_id: string | null
@@ -68,9 +66,33 @@ export interface ApiDiscoveryRun {
   started_at: string
   completed_at: string | null
   companies_processed: number
+  queries_executed: number
+  sources_found: number
+  sources_verified: number
   signals_found: number
+  relevant_signals: number
   duplicates_skipped: number
+  rejected_signals: number
+  errors: string[]
   note: string | null
+}
+
+export interface ApiDiscoveryLogEntry {
+  timestamp: string
+  level: string
+  account_id: string | null
+  message: string
+}
+
+export interface ApiProviderStatus {
+  search_provider: string
+  search_configured: boolean
+  llm_provider: string
+  llm_model: string
+  llm_configured: boolean
+  max_results_per_query: number
+  ready_for_live_research: boolean
+  message: string
 }
 
 export interface ApiDashboardSummary {
@@ -137,6 +159,14 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return (await response.json()) as T
 }
 
+export interface PaginatedLeadsResponse {
+  items: ApiLead[]
+  total: number
+  page: number
+  page_size: number
+  total_pages: number
+}
+
 export const api = {
   health: () => request<HealthResponse>('/api/health'),
   getAccounts: () => request<ApiAccount[]>('/api/accounts'),
@@ -168,8 +198,14 @@ export const api = {
       method: 'PATCH',
       body: JSON.stringify({ status }),
     }),
+  getProviderStatus: () => request<ApiProviderStatus>('/api/discovery/providers/status'),
   getDiscoveryRuns: () => request<ApiDiscoveryRun[]>('/api/discovery/runs'),
-  createDiscoveryRun: (payload: { product_id?: string; note?: string }) =>
+  getDiscoveryRun: (runId: number) => request<ApiDiscoveryRun>(`/api/discovery/runs/${runId}`),
+  getDiscoveryRunResults: (runId: number) =>
+    request<ApiLead[]>(`/api/discovery/runs/${runId}/results`),
+  getDiscoveryRunLogs: (runId: number) =>
+    request<ApiDiscoveryLogEntry[]>(`/api/discovery/runs/${runId}/logs`),
+  createDiscoveryRun: (payload: { product_id?: string; account_ids?: string[]; note?: string }) =>
     request<ApiDiscoveryRun>('/api/discovery/runs', {
       method: 'POST',
       body: JSON.stringify(payload),

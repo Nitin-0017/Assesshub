@@ -8,7 +8,7 @@ def test_health_endpoint(client):
     data = res.json()
     assert data["status"] == "ok"
     assert data["database"] == "connected"
-    assert data["phase"] == "phase-2-backend-foundation"
+    assert data["phase"] == "phase-3-ai-research-engine"
 
 
 def test_workbook_seed_counts_and_idempotency(seeded_client, db_session):
@@ -141,21 +141,25 @@ def test_deterministic_duplicate_prevention(seeded_client):
     assert seeded_client.get("/api/leads").json()["total"] == 1
 
 
-def test_discovery_run_persistence(seeded_client):
-    created = seeded_client.post(
+def test_discovery_run_fails_honestly_without_credentials(seeded_client):
+    res = seeded_client.post(
         "/api/discovery/runs",
-        json={"product_id": "P01", "note": "Manual Phase 2 verification run"},
+        json={"product_id": "P01", "note": "Verify missing credential error"},
     )
-    assert created.status_code == 201
-    run = created.json()
-    assert run["status"] == "pending_ai_backend"
+    assert res.status_code == 503
+    detail = res.json()["detail"]
+    assert detail["status"] == "failed"
+    assert "SEARCH_API_KEY" in detail["message"]
+
+    run_id = detail["run_id"]
+    run = seeded_client.get(f"/api/discovery/runs/{run_id}").json()
+    assert run["status"] == "failed"
     assert run["companies_processed"] == 0
     assert run["signals_found"] == 0
-    assert run["duplicates_skipped"] == 0
 
-    runs = seeded_client.get("/api/discovery/runs").json()
-    assert len(runs) == 1
-    assert runs[0]["id"] == run["id"]
+    logs = seeded_client.get(f"/api/discovery/runs/{run_id}/logs").json()
+    assert len(logs) >= 1
+    assert logs[0]["level"] == "error"
 
 
 def test_invalid_request_validation(seeded_client):

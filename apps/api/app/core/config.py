@@ -13,14 +13,33 @@ class Settings(BaseSettings):
     )
 
     app_name: str = "AssessHub Intelligence API"
-    app_version: str = "0.2.0"
+    app_version: str = "0.3.0"
     database_url: str = "postgresql+psycopg://assesshub:assesshub_dev_password@localhost:5432/assesshub"
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
     workbook_path: str = str(ROOT_DIR / "docs" / "AssessHub_Project_1_Starter_Data_Pack.xlsx")
 
+    # Phase 3 research & AI providers
+    search_provider: str = "tavily"
+    search_api_key: str = ""
+    llm_provider: str = "openai"
+    llm_api_key: str = ""
+    llm_model: str = "gpt-4o-mini"
+    max_results_per_query: int = 5
+    research_timeout_seconds: float = 15.0
+    research_max_retries: int = 2
+    research_max_concurrency: int = 3
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+
+    @property
+    def search_configured(self) -> bool:
+        return bool(self.search_provider.strip() and self.search_api_key.strip())
+
+    @property
+    def llm_configured(self) -> bool:
+        return bool(self.llm_provider.strip() and self.llm_api_key.strip())
 
 
 settings = Settings()

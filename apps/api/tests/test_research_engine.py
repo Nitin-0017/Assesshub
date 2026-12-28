@@ -1,0 +1,246 @@
+from pydantic import ValidationError
+import pytest
+from app.repositories import create_discovery_run
+from app.services.dedupe import canonicalize_url
+from app.services.research.base_provider import (
+    BaseRelevanceFilter,
+    BaseSearchProvider,
+    ExtractedEvidence,
+    FetchedSource,
+    RelevanceAssessment,
+    SearchResult,
+)
+from app.services.research.discovery_engine import execute_discovery_run
+from app.services.research.evidence_extractor import (
+    extract_published_date_from_html,
+    extract_verbatim_quote,
+)
+from app.services.research.query_builder import build_research_queries
+from app.services.research.source_policy import classify_source_domain
+
+
+class FakeSearchProvider(BaseSearchProvider):
+    provider_name = "fake-search"
+
+    def __init__(self, hits_by_query=None, fail_on_substring: str | None = None):
+        self.hits_by_query = hits_by_query or {}
+        self.fail_on_substring = fail_on_substring
+
+    def is_configured(self) -> bool:
+        return True
+
+    def search(self, query: str, max_results: int = 5) -> list[SearchResult]:
+        if self.fail_on_substring and self.fail_on_substring.lower() in query.lower():
+            raise RuntimeError("Simulated provider timeout")
+        for key, hits in self.hits_by_query.items():
+            if key.lower() in query.lower():
+                return hits[:max_results]
+        return []
+
+
+class FakeFetcher:
+    def __init__(self, pages: dict[str, FetchedSource]):
+        self.pages = pages
+
+    def fetch(self, url: str, fallback_title: str = "", known_date: str | None = None) -> FetchedSource:
+        if url in self.pages:
+            return self.pages[url]
+        return FetchedSource(
+            original_url=url,
+            canonical_url=canonicalize_url(url),
+            domain="example.com",
+            title=fallback_title or "Untitled",
+            text="",
+            published_date=known_date,
+            retrieved_date="2026-12-28",
+            accessible=False,
+            error="Not found in fake fetcher",
+        )
+
+
+class FakeRelevanceFilter(BaseRelevanceFilter):
+    provider_name = "fake-llm"
+
+    def __init__(self, relevant: bool = True, confidence: float = 0.88):
+        self.relevant = relevant
+        self.confidence = confidence
+
+    def is_configured(self) -> bool:
+        return True
+
+    def evaluate(
+        self,
+        *,
+        product_name: str,
+        product_description: str,
+        evidence: ExtractedEvidence,
+        default_buyer_role: str,
+    ) -> RelevanceAssessment:
+        return RelevanceAssessment(
+            is_relevant=self.relevant,
+            event_summary=f"{evidence.company_name} hiring signal from {evidence.source_domain}",
+            relevance_reason="Grounded in provided source extract.",
+            confidence=self.confidence,
+            missing_evidence=[],
+            suggested_buyer_role=default_buyer_role,
+        )
+
+
+def test_query_generation_uses_workbook_context():
+    queries = build_research_queries(
+        company_name="Axis Bank",
+        target_role="TA Head / Retail HR",
+        research_angles="Frontline sales, service and graduate recruiting",
+        product_id="P01",
+        product_name="High-volume hiring",
+        official_career_url="https://www.axis.bank.in/careers",
+        reference_year=2026,
+    )
+    assert len(queries) >= 3
+    assert any("Axis Bank" in q and "2026" in q for q in queries)
+    assert any("site:axis.bank.in" in q for q in queries)
+    assert any("Frontline sales" in q for q in queries)
+
+
+def test_approved_source_policy_blocks_restricted_domains():
+    ok_official, tier_official = classify_source_domain(
+        "https://careers.icici.bank.in/CareerApplicant/career/job-listing/",
+        "https://careers.icici.bank.in/CareerApplicant/career/job-listing/",
+    )
+    assert ok_official is True
+    assert tier_official == "official_company"
+
+    ok_news, tier_news = classify_source_domain("https://economictimes.indiatimes.com/jobs")
+    assert ok_news is True
+    assert tier_news == "reputable_news"
+
+    blocked_reddit, tier_reddit = classify_source_domain("https://www.reddit.com/r/jobs/post")
+    assert blocked_reddit is False
+    assert tier_reddit == "blocked_unapproved_source"
+
+
+def test_canonical_url_and_evidence_extraction():
+    u1 = canonicalize_url("https://www.axis.bank.in/careers/?utm_source=linkedin&ref=abc")
+    u2 = canonicalize_url("https://axis.bank.in/careers")
+    assert u1 == u2
+
+    html = '<html><head><meta property="article:published_time" content="2026-12-19T08:00:00Z"></head></html>'
+    assert extract_published_date_from_html(html) == "2026-12-19"
+    assert extract_published_date_from_html("<html><body>No date here</body></html>") is None
+
+    quote = extract_verbatim_quote(
+        "Company celebrated its anniversary. The bank announced bulk hiring for 500 branch sales roles."
+    )
+    assert "bulk hiring for 500 branch sales roles" in quote
+
+
+def test_relevance_assessment_pydantic_validation():
+    with pytest.raises(ValidationError):
+        RelevanceAssessment(
+            is_relevant=True,
+            event_summary="Valid",
+            relevance_reason="Valid",
+            confidence=1.5,  # invalid > 1.0
+        )
+
+
+def test_provider_status_endpoint_never_leaks_secrets(seeded_client):
+    res = seeded_client.get("/api/discovery/providers/status")
+    assert res.status_code == 200
+    body = res.json()
+    assert body["ready_for_live_research"] is False
+    assert all("key" not in k.lower() and "secret" not in k.lower() for k in body.keys())
+
+
+def test_full_mocked_discovery_pipeline_dedupe_and_missing_date(seeded_client, db_session):
+    url = "https://www.axis.bank.in/careers/branch-drive"
+    blocked_url = "https://www.reddit.com/r/india/rumor"
+
+    search = FakeSearchProvider(
+        hits_by_query={
+            "Axis Bank": [
+                SearchResult(title="Axis Bank Careers", url=url, snippet="Bulk hiring notice."),
+                SearchResult(title="Rumor", url=blocked_url, snippet="Unverified rumor."),
+            ]
+        }
+    )
+    fetcher = FakeFetcher(
+        pages={
+            url: FetchedSource(
+                original_url=url,
+                canonical_url=canonicalize_url(url),
+                domain="axis.bank.in",
+                title="Axis Bank Hiring Drive",
+                text="Axis Bank announced a recruitment drive for frontline branch sales roles.",
+                published_date=None,  # missing date must NOT be invented
+                retrieved_date="2026-12-28",
+                accessible=True,
+            )
+        }
+    )
+    llm = FakeRelevanceFilter(relevant=True, confidence=0.91)
+
+    run1 = create_discovery_run(db_session, product_id="P01", note="Mocked run 1")
+    execute_discovery_run(
+        db_session,
+        run1,
+        account_ids=["A01"],
+        search_provider=search,
+        relevance_filter=llm,
+        page_fetcher=fetcher,
+    )
+    assert run1.status == "completed"
+    assert run1.companies_processed == 1
+    assert run1.sources_verified >= 1
+    assert run1.relevant_signals == 1
+    assert run1.rejected_signals >= 1  # blocked reddit source
+
+    results = seeded_client.get(f"/api/discovery/runs/{run1.id}/results").json()
+    assert len(results) == 1
+    lead = results[0]
+    assert lead["intent_label"] == "Needs review"  # provisional until Phase 4
+    assert lead["published_date"] is None  # never invented
+    assert "publication_date" in lead["missing_evidence"]
+    assert lead["exact_source_url"] == url
+
+    # Re-run must deduplicate cleanly
+    run2 = create_discovery_run(db_session, product_id="P01", note="Mocked re-run")
+    execute_discovery_run(
+        db_session,
+        run2,
+        account_ids=["A01"],
+        search_provider=search,
+        relevance_filter=llm,
+        page_fetcher=fetcher,
+    )
+    assert run2.relevant_signals == 0
+    assert run2.duplicates_skipped >= 1
+
+
+def test_discovery_partial_failure_and_empty_results(seeded_client, db_session):
+    empty_search = FakeSearchProvider(hits_by_query={})
+    run_empty = create_discovery_run(db_session, product_id="P01", note="Empty")
+    execute_discovery_run(
+        db_session,
+        run_empty,
+        account_ids=["A01"],
+        search_provider=empty_search,
+        relevance_filter=FakeRelevanceFilter(),
+        page_fetcher=FakeFetcher({}),
+    )
+    assert run_empty.status == "completed"
+    assert run_empty.signals_found == 0
+    assert run_empty.relevant_signals == 0
+
+    failing_search = FakeSearchProvider(fail_on_substring="Axis Bank")
+    run_fail = create_discovery_run(db_session, product_id="P01", note="Fail")
+    execute_discovery_run(
+        db_session,
+        run_fail,
+        account_ids=["A01"],
+        search_provider=failing_search,
+        relevance_filter=FakeRelevanceFilter(),
+        page_fetcher=FakeFetcher({}),
+    )
+    assert run_fail.status == "failed"
+    assert run_fail.queries_executed >= 1

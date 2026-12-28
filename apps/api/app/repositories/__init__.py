@@ -1,3 +1,4 @@
+import json
 from math import ceil
 from datetime import datetime, timezone
 from sqlalchemy import asc, desc, func, or_, select
@@ -5,7 +6,71 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from app.models import Account, DiscoveryRun, Lead, Product, TestSignal
 from app.schemas import LeadCreate
-from app.services.dedupe import compute_event_fingerprint
+from app.services.dedupe import canonicalize_url, compute_event_fingerprint
+
+
+def _parse_json_list(raw: str | None) -> list:
+    if not raw:
+        return []
+    try:
+        parsed = json.loads(raw)
+        return parsed if isinstance(parsed, list) else []
+    except (json.JSONDecodeError, TypeError):
+        return []
+
+
+def serialize_lead(lead: Lead) -> dict:
+    return {
+        "id": lead.id,
+        "lead_id": lead.lead_id,
+        "account_id": lead.account_id,
+        "discovery_run_id": lead.discovery_run_id,
+        "company_name": lead.company_name,
+        "product_id": lead.product_id,
+        "event_summary": lead.event_summary,
+        "published_date": lead.published_date,
+        "source_title": lead.source_title,
+        "source_domain": lead.source_domain,
+        "exact_source_url": lead.exact_source_url,
+        "canonical_url": lead.canonical_url,
+        "intent_label": lead.intent_label,
+        "reason": lead.reason,
+        "confidence": lead.confidence,
+        "missing_evidence": _parse_json_list(lead.missing_evidence_json),
+        "buyer_role": lead.buyer_role,
+        "verified_contact": lead.verified_contact,
+        "outreach_draft": lead.outreach_draft,
+        "status": lead.status,
+        "supporting_evidence_extract": lead.supporting_evidence_extract,
+        "retrieved_date": lead.retrieved_date,
+        "event_fingerprint": lead.event_fingerprint,
+        "created_at": lead.created_at,
+        "updated_at": lead.updated_at,
+    }
+
+
+def serialize_run(run: DiscoveryRun) -> dict:
+    return {
+        "id": run.id,
+        "product_id": run.product_id,
+        "status": run.status,
+        "started_at": run.started_at,
+        "completed_at": run.completed_at,
+        "companies_processed": run.companies_processed,
+        "queries_executed": run.queries_executed,
+        "sources_found": run.sources_found,
+        "sources_verified": run.sources_verified,
+        "signals_found": run.signals_found,
+        "relevant_signals": run.relevant_signals,
+        "duplicates_skipped": run.duplicates_skipped,
+        "rejected_signals": run.rejected_signals,
+        "errors": _parse_json_list(run.errors_json),
+        "note": run.note,
+    }
+
+
+def serialize_run_logs(run: DiscoveryRun) -> list[dict]:
+    return _parse_json_list(run.logs_json)
 
 
 def list_accounts(db: Session) -> list[Account]:
@@ -72,6 +137,14 @@ def list_leads(
     return items, total, total_pages
 
 
+def list_leads_by_run(db: Session, run_id: int) -> list[Lead]:
+    return list(
+        db.scalars(
+            select(Lead).where(Lead.discovery_run_id == run_id).order_by(desc(Lead.created_at))
+        ).all()
+    )
+
+
 def get_lead_by_identifier(db: Session, lead_id: str) -> Lead | None:
     lead = db.scalar(select(Lead).where(Lead.lead_id == lead_id))
     if lead is not None:
@@ -82,10 +155,6 @@ def get_lead_by_identifier(db: Session, lead_id: str) -> Lead | None:
 
 
 def create_lead_with_dedupe(db: Session, payload: LeadCreate) -> tuple[Lead, bool]:
-    """
-    Create a lead if its deterministic event fingerprint does not already exist.
-    Returns (lead, created) where created=False means a duplicate was skipped.
-    """
     fingerprint = compute_event_fingerprint(
         company_name=payload.company_name,
         source_url=payload.exact_source_url,
@@ -110,6 +179,7 @@ def create_lead_with_dedupe(db: Session, payload: LeadCreate) -> tuple[Lead, boo
         event_summary=payload.event_summary.strip(),
         published_date=payload.published_date,
         exact_source_url=payload.exact_source_url,
+        canonical_url=canonicalize_url(payload.exact_source_url) or None,
         intent_label=payload.intent_label,
         reason=payload.reason.strip(),
         buyer_role=payload.buyer_role,
@@ -148,18 +218,18 @@ def list_discovery_runs(db: Session, limit: int = 20) -> list[DiscoveryRun]:
     )
 
 
+def get_discovery_run(db: Session, run_id: int) -> DiscoveryRun | None:
+    return db.scalar(select(DiscoveryRun).where(DiscoveryRun.id == run_id))
+
+
 def create_discovery_run(db: Session, product_id: str | None, note: str | None) -> DiscoveryRun:
     now = datetime.now(timezone.utc)
     run = DiscoveryRun(
         product_id=product_id,
-        status="pending_ai_backend",
+        status="queued",
         started_at=now,
         completed_at=None,
-        companies_processed=0,
-        signals_found=0,
-        duplicates_skipped=0,
-        note=note
-        or "Persisted run record created in Phase 2. Live AI research is not implemented yet.",
+        note=note,
     )
     db.add(run)
     db.commit()
@@ -187,7 +257,7 @@ def get_dashboard_summary(db: Session) -> dict:
     low = _count_intent("Low intent")
     review = _count_intent("Needs review")
 
-    recent_runs = list_discovery_runs(db, limit=5)
+    recent_runs = [serialize_run(r) for r in list_discovery_runs(db, limit=5)]
     breakdown = [
         {"name": "Hot", "count": hot},
         {"name": "Warm", "count": warm},
@@ -209,7 +279,7 @@ def get_dashboard_summary(db: Session) -> dict:
         "intent_breakdown": breakdown,
         "recent_runs": recent_runs,
         "phase_notice": (
-            "Phase 2 database foundation active. Live AI research, source verification, "
-            "contact enrichment, and automated outreach generation are not implemented yet."
+            "Phase 3 AI research engine ready. Discovered leads receive provisional "
+            "'Needs review' label until Phase 4 intent classification."
         ),
     }

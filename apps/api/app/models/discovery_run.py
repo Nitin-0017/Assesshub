@@ -14,7 +14,7 @@ class DiscoveryRun(Base):
         nullable=True,
         index=True,
     )
-    status: Mapped[str] = mapped_column(String(40), nullable=False, default="pending_backend")
+    status: Mapped[str] = mapped_column(String(40), nullable=False, default="queued")
     started_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
@@ -22,6 +22,14 @@ class DiscoveryRun(Base):
     )
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     companies_processed: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    queries_executed: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    sources_found: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    sources_verified: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     signals_found: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    relevant_signals: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     duplicates_skipped: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    rejected_signals: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    account_ids_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    errors_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    logs_json: Mapped[str | None] = mapped_column(Text, nullable=True)
     note: Mapped[str | None] = mapped_column(Text, nullable=True)

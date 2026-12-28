@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, Text
+from sqlalchemy import DateTime, Float, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 from app.core.database import Base
 
@@ -18,6 +18,12 @@ class Lead(Base):
         nullable=True,
         index=True,
     )
+    discovery_run_id: Mapped[int | None] = mapped_column(
+        Integer,
+        ForeignKey("discovery_runs.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
     company_name: Mapped[str] = mapped_column(String(200), nullable=False, index=True)
     product_id: Mapped[str | None] = mapped_column(
         String(32),
@@ -27,16 +33,21 @@ class Lead(Base):
     )
     event_summary: Mapped[str] = mapped_column(Text, nullable=False)
     published_date: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    source_title: Mapped[str | None] = mapped_column(String(400), nullable=True)
+    source_domain: Mapped[str | None] = mapped_column(String(200), nullable=True)
     exact_source_url: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    canonical_url: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    # Provisional Phase 3 label is "Needs review"; final Hot/Warm/Low classification is Phase 4.
     intent_label: Mapped[str] = mapped_column(String(40), nullable=False, default="Needs review", index=True)
     reason: Mapped[str] = mapped_column(Text, nullable=False)
+    confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
+    missing_evidence_json: Mapped[str | None] = mapped_column(Text, nullable=True)
     buyer_role: Mapped[str | None] = mapped_column(String(160), nullable=True)
     verified_contact: Mapped[str | None] = mapped_column(String(255), nullable=True)
     outreach_draft: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(String(40), nullable=False, default="New", index=True)
     supporting_evidence_extract: Mapped[str | None] = mapped_column(Text, nullable=True)
     retrieved_date: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    # Deterministic SHA-256 deduplication fingerprint (company + canonical URL + normalized event)
     event_fingerprint: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),

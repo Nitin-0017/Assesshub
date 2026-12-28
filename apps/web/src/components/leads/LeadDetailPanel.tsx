@@ -151,13 +151,36 @@ export function LeadDetailPanel({
                         rel="noreferrer"
                         className="truncate font-medium text-[#6545E8] hover:underline"
                       >
-                        Source link
+                        Open Original Source
                       </a>
                     ) : (
                       <span className="text-[#8E90A6]">No URL attached</span>
                     )}
                   </div>
                 </div>
+
+                {(lead.retrieved_date || lead.confidence !== null || lead.missing_evidence.length > 0) && (
+                  <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[#F0EFF7] pt-3 text-[11.5px]">
+                    {lead.retrieved_date && (
+                      <span className="rounded-md bg-[#F7F7FC] px-2 py-0.5 text-[#5D5F75]">
+                        Retrieved: {lead.retrieved_date}
+                      </span>
+                    )}
+                    {lead.confidence !== null && (
+                      <span className="rounded-md bg-[#EEF2FF] px-2 py-0.5 font-medium text-[#4353C6] tabular-nums">
+                        Relevance confidence: {Math.round(lead.confidence * 100)}%
+                      </span>
+                    )}
+                    {lead.missing_evidence.map((flag) => (
+                      <span
+                        key={flag}
+                        className="rounded-md bg-amber-50 px-2 py-0.5 font-medium text-amber-800 ring-1 ring-amber-200"
+                      >
+                        Missing: {flag}
+                      </span>
+                    ))}
+                  </div>
+                )}
               </section>
 
               {/* Why this lead? */}

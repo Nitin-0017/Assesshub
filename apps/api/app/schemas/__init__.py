@@ -46,13 +46,19 @@ class LeadOut(BaseModel):
     id: int
     lead_id: str
     account_id: str | None = None
+    discovery_run_id: int | None = None
     company_name: str
     product_id: str | None = None
     event_summary: str
     published_date: str | None = None
+    source_title: str | None = None
+    source_domain: str | None = None
     exact_source_url: str | None = None
+    canonical_url: str | None = None
     intent_label: str
     reason: str
+    confidence: float | None = None
+    missing_evidence: list[str] = Field(default_factory=list)
     buyer_role: str | None = None
     verified_contact: str | None = None
     outreach_draft: str | None = None
@@ -100,7 +106,15 @@ class IntentBreakdownItem(BaseModel):
 
 class DiscoveryRunCreate(BaseModel):
     product_id: str | None = Field(default="P01", max_length=32)
+    account_ids: list[str] | None = None
     note: str | None = Field(default=None, max_length=500)
+
+
+class DiscoveryLogEntry(BaseModel):
+    timestamp: str
+    level: str
+    account_id: str | None = None
+    message: str
 
 
 class DiscoveryRunOut(BaseModel):
@@ -112,9 +126,26 @@ class DiscoveryRunOut(BaseModel):
     started_at: datetime
     completed_at: datetime | None = None
     companies_processed: int
+    queries_executed: int = 0
+    sources_found: int = 0
+    sources_verified: int = 0
     signals_found: int
+    relevant_signals: int = 0
     duplicates_skipped: int
+    rejected_signals: int = 0
+    errors: list[str] = Field(default_factory=list)
     note: str | None = None
+
+
+class ProviderStatusOut(BaseModel):
+    search_provider: str
+    search_configured: bool
+    llm_provider: str
+    llm_model: str
+    llm_configured: bool
+    max_results_per_query: int
+    ready_for_live_research: bool
+    message: str
 
 
 class DashboardSummaryOut(BaseModel):
