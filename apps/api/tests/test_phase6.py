@@ -152,3 +152,164 @@ def test_outreach_api_rejects_synthetic_fixtures_and_supports_review_flow(seeded
     rejected = seeded_client.post(f"/api/outreach/drafts/{draft_id}/reject")
     assert rejected.status_code == 200
     assert rejected.json()["draft_status"] == "Rejected"
+
+
+def test_identity_verifier_anaphoric_excerpt_and_outgoing_keyword():
+    # Tier 2 reputable news where the short quote says "the private sector lender"
+    # and the article headline explicitly names IDFC FIRST Bank -> Partially Verified
+    st_partial, conf_partial = verify_decision_maker_identity(
+        full_name="Pankaj Singh",
+        current_title="Chief Human Resources Officer",
+        company_name="IDFC FIRST Bank",
+        expected_company="IDFC FIRST Bank",
+        source_category="reputable_news",
+        evidence_excerpt="The private sector lender has promoted long-time HR leader Pankaj Singh to Chief Human Resources Officer",
+        source_title="IDFC FIRST Bank bets on internal talent, elevates Pankaj Singh as CHRO",
+    )
+    assert st_partial == "Partially Verified"
+    assert conf_partial == 0.75
+
+    # Tier 3 secondary source stays Unverified even with title match
+    st_unv, conf_unv = verify_decision_maker_identity(
+        full_name="Mini Mahindru Kathuria",
+        current_title="Vice President – Human Resources",
+        company_name="IDFC FIRST Bank",
+        expected_company="IDFC FIRST Bank",
+        source_category="secondary_source",
+        evidence_excerpt="Mini Mahindru Kathuria to Vice President – Human Resources",
+        source_title="IDFC FIRST Bank promotes Pankaj Singh",
+    )
+    assert st_unv == "Unverified"
+    assert conf_unv is None
+
+    # Deterministic "outgoing " keyword catches historical role even without LLM flag
+    st_hist, _ = verify_decision_maker_identity(
+        full_name="Adrian Andrade",
+        current_title="Chief Human Resources Officer",
+        company_name="IDFC FIRST Bank",
+        expected_company="IDFC FIRST Bank",
+        source_category="reputable_news",
+        evidence_excerpt="Adrian Andrade, the bank's outgoing CHRO, moves into a strategic role",
+        source_title="IDFC FIRST Bank elevates Pankaj Singh as CHRO",
+        is_historical_role=False,
+    )
+    assert st_hist == "Historical Role"
+
+
+def test_draft_validator_flags_real_your_name_placeholder():
+    st, warns = validate_outreach_draft(
+        channel="email",
+        subject="Enhance campus recruiting",
+        body=(
+            "Hello Chief Human Resources Officer,\n\n"
+            "I noticed IDFC FIRST Bank is recruiting from campus. Our high-volume hiring solution "
+            "delivers role-mapped assessments and a mobile-first candidate experience that can "
+            "streamline screening for your hiring team. Would you be open to a brief 15-minute call "
+            "next week to explore how this could support your goals?\n\n"
+            "Best regards,\n[Your Name]"
+        ),
+        company_name="IDFC FIRST Bank",
+        evidence_references=["https://careers.idfcfirst.bank.in/in/en/faq"],
+    )
+    assert st == "needs_review"
+    assert "Draft contains unresolved placeholder brackets." in warns
+
+
+def test_agent_orchestrator_end_to_end_reuses_evidence_and_skips_duplicate_draft(db_session):
+    from datetime import datetime, timezone
+    from app.models import Account, Lead, Product
+    from app.models.agent import AgentRun
+    from app.models.phase6 import DecisionMaker, OutreachDraft
+    from app.services.agent.orchestrator import run_agent_orchestrator
+    from app.services.research.base_provider import BaseSearchProvider, SearchResult
+
+    class EmptySearch(BaseSearchProvider):
+        def is_configured(self) -> bool:
+            return True
+
+        def search(self, query: str, max_results: int = 3) -> list[SearchResult]:
+            return []
+
+    db_session.add(Product(product_id="P01", product_name="High-volume hiring", description="Bulk hiring"))
+    db_session.add(
+        Account(
+            account_id="A04",
+            company_name="IDFC FIRST Bank",
+            target_role="Head of Talent Acquisition",
+            research_angles="campus hiring",
+            official_career_url="https://careers.idfcfirst.bank.in",
+        )
+    )
+    db_session.add(
+        Lead(
+            lead_id="L006",
+            account_id="A04",
+            company_name="IDFC FIRST Bank",
+            product_id="P01",
+            event_summary="Official campus hiring FAQ",
+            published_date="2026-12-10",
+            exact_source_url="https://careers.idfcfirst.bank.in/in/en/faq",
+            intent_label="Warm",
+            reason="Verified",
+            classification_eligible=True,
+            date_verified=True,
+            event_fingerprint="fp-l006-test",
+        )
+    )
+    db_session.add(
+        DecisionMaker(
+            account_id="A04",
+            full_name="Pankaj Singh",
+            normalized_name="pankaj singh",
+            current_title="Chief Human Resources Officer",
+            company_name="IDFC FIRST Bank",
+            identity_verification_status="Partially Verified",
+            contact_verification_status="public_profile_only",
+        )
+    )
+    run = AgentRun(
+        product_id="P01",
+        status="pending",
+        selected_accounts_json='["A04"]',
+        total_accounts=1,
+        max_research_rounds=1,
+        max_queries_per_account=1,
+        started_at=datetime.now(timezone.utc),
+    )
+    db_session.add(run)
+    db_session.commit()
+
+    # First run generates 1 email draft via deterministic fallback (use_llm_planner=False)
+    done1 = run_agent_orchestrator(
+        db_session,
+        run.id,
+        search_provider=EmptySearch(),
+        use_llm_planner=False,
+        include_decision_makers=True,
+        include_outreach=True,
+    )
+    assert done1.status == "completed"
+    assert db_session.query(OutreachDraft).filter_by(lead_id="L006", channel="email").count() == 1
+
+    # Second run skips duplicate draft
+    run2 = AgentRun(
+        product_id="P01",
+        status="pending",
+        selected_accounts_json='["A04"]',
+        total_accounts=1,
+        max_research_rounds=1,
+        max_queries_per_account=1,
+        started_at=datetime.now(timezone.utc),
+    )
+    db_session.add(run2)
+    db_session.commit()
+    done2 = run_agent_orchestrator(
+        db_session,
+        run2.id,
+        search_provider=EmptySearch(),
+        use_llm_planner=False,
+        include_decision_makers=True,
+        include_outreach=True,
+    )
+    assert done2.status == "completed"
+    assert db_session.query(OutreachDraft).filter_by(lead_id="L006", channel="email").count() == 1

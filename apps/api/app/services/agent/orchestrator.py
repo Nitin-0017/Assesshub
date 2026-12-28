@@ -28,6 +28,9 @@ def run_agent_orchestrator(
     use_llm_planner: bool = True,
     use_llm_classifier: bool = False,
     max_results_per_query: int = 3,
+    include_decision_makers: bool = False,
+    include_outreach: bool = False,
+    max_dm_queries: int = 2,
 ) -> AgentRun:
     """
     Bounded autonomous Master Agent orchestrator:
@@ -281,6 +284,122 @@ def run_agent_orchestrator(
                 decision_reason=f"Persist final account-level intelligence for {acc_name}.",
                 output_summary=f"{agg['intent_label']} ({agg['evidence_status']})",
             )
+
+            # Optional Phase 6 end-to-end stages for Qualified Hot/Warm accounts
+            is_qualified_opportunity = (
+                agg["evidence_status"] == "Qualified"
+                and agg["intent_label"] in ("Hot", "Warm")
+            )
+            if include_decision_makers and is_qualified_opportunity:
+                existing_dms = registry.invoke(
+                    "get_existing_decision_makers",
+                    account_id=account_id,
+                )
+                record_agent_step(
+                    db,
+                    agent_run_id=run_id,
+                    account_id=account_id,
+                    step_number=next_step(),
+                    action="get_existing_decision_makers",
+                    tool_name="get_existing_decision_makers",
+                    decision_reason=f"Check stored decision-makers for {acc_name} before searching.",
+                    output_summary=f"{len(existing_dms)} existing candidate(s).",
+                )
+                has_verified = any(
+                    d["identity_verification_status"] in ("Verified", "Partially Verified")
+                    for d in existing_dms
+                )
+                if not has_verified and not existing_dms:
+                    dm_res = registry.invoke(
+                        "discover_decision_makers",
+                        account_id=account_id,
+                        product_id=product_id,
+                        agent_run_id=run_id,
+                        max_queries=max_dm_queries,
+                        max_results_per_query=max_results_per_query,
+                        use_llm=use_llm_planner,
+                    )
+                    acc_run.search_calls += dm_res["search_calls"]
+                    run.total_search_calls += dm_res["search_calls"]
+                    record_agent_step(
+                        db,
+                        agent_run_id=run_id,
+                        account_id=account_id,
+                        step_number=next_step(),
+                        action="discover_decision_makers",
+                        tool_name="discover_decision_makers",
+                        decision_reason=f"Discover public leadership contacts for qualified account {acc_name}.",
+                        output_summary=dm_res["stop_reason"],
+                    )
+                    existing_dms = registry.invoke(
+                        "get_existing_decision_makers",
+                        account_id=account_id,
+                    )
+
+                if include_outreach:
+                    from app.models.phase6 import OutreachDraft
+
+                    refreshed_leads = registry.invoke("get_existing_evidence", account_id=account_id)
+                    target_lead = next(
+                        (
+                            l
+                            for l in refreshed_leads
+                            if l.get("classification_eligible")
+                            and l.get("intent_label") in ("Hot", "Warm")
+                        ),
+                        None,
+                    )
+                    if target_lead is not None:
+                        existing_draft = db.scalar(
+                            select(OutreachDraft).where(
+                                OutreachDraft.lead_id == target_lead["lead_id"],
+                                OutreachDraft.channel == "email",
+                            )
+                        )
+                        if existing_draft is None:
+                            preferred_dm = next(
+                                (
+                                    d
+                                    for d in existing_dms
+                                    if d["identity_verification_status"]
+                                    in ("Verified", "Partially Verified")
+                                ),
+                                existing_dms[0] if existing_dms else None,
+                            )
+                            draft_res = registry.invoke(
+                                "generate_outreach_draft",
+                                lead_id=target_lead["lead_id"],
+                                decision_maker_id=preferred_dm["id"] if preferred_dm else None,
+                                channel="email",
+                                use_llm=use_llm_planner,
+                            )
+                            if draft_res.get("generated_by_model") != "deterministic-template":
+                                acc_run.llm_calls += 1
+                                run.total_llm_calls += 1
+                            record_agent_step(
+                                db,
+                                agent_run_id=run_id,
+                                account_id=account_id,
+                                step_number=next_step(),
+                                action="generate_outreach_draft",
+                                tool_name="generate_outreach_draft",
+                                decision_reason=f"Generate grounded outreach draft for qualified lead {target_lead['lead_id']}.",
+                                output_summary=(
+                                    f"Draft #{draft_res['draft_id']} ({draft_res['validation_status']} / "
+                                    f"{draft_res['draft_status']})"
+                                ),
+                            )
+                        else:
+                            record_agent_step(
+                                db,
+                                agent_run_id=run_id,
+                                account_id=account_id,
+                                step_number=next_step(),
+                                action="generate_outreach_draft",
+                                tool_name="generate_outreach_draft",
+                                decision_reason=f"Reused existing email draft #{existing_draft.id} for {target_lead['lead_id']}.",
+                                output_summary=f"Skipped duplicate draft; status={existing_draft.draft_status}.",
+                            )
             db.commit()
         except Exception as exc:
             failed_accounts += 1

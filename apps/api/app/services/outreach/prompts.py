@@ -5,7 +5,11 @@ Strict rules:
 - NEVER invent hiring volumes, budgets, procurement plans, pain points, ROI percentages, customer names, meeting history, or email addresses.
 - Do NOT claim the company is actively buying software unless the evidence explicitly says so.
 - Use conservative language: "I noticed...", "Based on your publicly shared update...", "This may be relevant to...".
-- No bracket placeholders like [Name] or [Company] if the verified value is provided; if decision-maker name is null, use a polite role greeting ("Hello Talent Acquisition team,").
+- NEVER use bracket placeholders anywhere in the draft (including [Name], [Your Name], [Your Title], [Company], [Date], [Link]).
+- If decision-maker name is null, use a polite role greeting ("Hello Talent Acquisition team," or "Hello {decision_maker_title},").
+- Always sign off exactly as:
+  Best regards,
+  AssessHub Team
 - Word targets: email 90-180 words, linkedin_note under 300 characters, linkedin_followup 50-120 words.
 - Include a low-pressure professional CTA.
 - Return STRICT JSON matching:

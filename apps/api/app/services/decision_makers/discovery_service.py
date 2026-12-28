@@ -153,6 +153,8 @@ def discover_decision_makers_for_account(
                     expected_company=account.company_name,
                     source_category=category,
                     evidence_excerpt=cand.evidence_excerpt,
+                    source_title=fetched.title,
+                    source_text=text_to_scan,
                     is_historical_role=cand.is_historical_role,
                 )
                 email, contact_status = validate_public_business_email(
@@ -188,6 +190,35 @@ def discover_decision_makers_for_account(
                         verified_count += 1
                 else:
                     dm = existing
+                    # Upgrade verification status only when stronger evidence is found;
+                    # flag conflicts when current vs historical signals disagree.
+                    _rank = {
+                        "Unverified": 0,
+                        "Historical Role": 1,
+                        "Partially Verified": 2,
+                        "Verified": 3,
+                        "Conflicting Evidence": 2,
+                    }
+                    old_status = dm.identity_verification_status
+                    if (
+                        old_status == "Historical Role"
+                        and ver_status in ("Verified", "Partially Verified")
+                    ) or (
+                        old_status in ("Verified", "Partially Verified")
+                        and ver_status == "Historical Role"
+                    ):
+                        dm.identity_verification_status = "Conflicting Evidence"
+                    elif _rank.get(ver_status, 0) > _rank.get(old_status, 0):
+                        dm.identity_verification_status = ver_status
+                        dm.verification_confidence = ver_conf
+                        if ver_status in ("Verified", "Partially Verified"):
+                            verified_count += 1
+                    if not dm.business_email and email:
+                        dm.business_email = email
+                        dm.contact_verification_status = contact_status
+                    if not dm.current_title and cand.current_title:
+                        dm.current_title = cand.current_title
+                    dm.updated_at = datetime.now(timezone.utc)
 
                 norm_url = canonicalize_url(hit.url)
                 existing_ev = db.scalar(

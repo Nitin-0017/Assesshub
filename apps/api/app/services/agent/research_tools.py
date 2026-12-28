@@ -203,9 +203,91 @@ def build_tool_registry(
         db.commit()
         return agg
 
+    def get_existing_decision_makers(account_id: str) -> list[dict]:
+        from app.models.phase6 import DecisionMaker
+
+        rows = list(
+            db.scalars(
+                select(DecisionMaker)
+                .where(DecisionMaker.account_id == account_id)
+                .order_by(desc(DecisionMaker.updated_at))
+            ).all()
+        )
+        return [
+            {
+                "id": d.id,
+                "account_id": d.account_id,
+                "full_name": d.full_name,
+                "current_title": d.current_title,
+                "identity_verification_status": d.identity_verification_status,
+                "contact_verification_status": d.contact_verification_status,
+                "business_email": d.business_email,
+            }
+            for d in rows
+        ]
+
+    def discover_decision_makers(
+        account_id: str,
+        product_id: str = "P01",
+        agent_run_id: int | None = None,
+        max_queries: int = 2,
+        max_results_per_query: int = 3,
+        use_llm: bool = True,
+    ) -> dict:
+        from app.services.decision_makers.discovery_service import (
+            discover_decision_makers_for_account,
+        )
+
+        run = discover_decision_makers_for_account(
+            db,
+            account_id=account_id,
+            product_id=product_id,
+            agent_run_id=agent_run_id,
+            max_queries=max_queries,
+            max_results_per_query=max_results_per_query,
+            search_provider=search_provider,
+            page_fetcher=page_fetcher,
+            use_llm=use_llm,
+        )
+        return {
+            "run_id": run.id,
+            "status": run.status,
+            "search_calls": run.search_calls,
+            "discovered_count": run.discovered_count,
+            "verified_count": run.verified_count,
+            "stop_reason": run.stop_reason,
+        }
+
+    def generate_outreach_draft(
+        lead_id: str,
+        decision_maker_id: int | None = None,
+        channel: str = "email",
+        use_llm: bool = True,
+    ) -> dict:
+        from app.services.outreach.outreach_service import generate_outreach_draft_for_lead
+
+        draft = generate_outreach_draft_for_lead(
+            db,
+            lead_id=lead_id,
+            decision_maker_id=decision_maker_id,
+            channel=channel,  # type: ignore[arg-type]
+            use_llm=use_llm,
+        )
+        return {
+            "draft_id": draft.id,
+            "lead_id": draft.lead_id,
+            "channel": draft.channel,
+            "validation_status": draft.validation_status,
+            "draft_status": draft.draft_status,
+            "generated_by_model": draft.generated_by_model,
+        }
+
     registry.register("get_existing_evidence", get_existing_evidence)
     registry.register("search_public_signals", search_public_signals)
     registry.register("validate_evidence", validate_evidence)
     registry.register("classify_evidence", classify_and_persist_evidence)
     registry.register("aggregate_account_intelligence", aggregate_account_intelligence)
+    registry.register("get_existing_decision_makers", get_existing_decision_makers)
+    registry.register("discover_decision_makers", discover_decision_makers)
+    registry.register("generate_outreach_draft", generate_outreach_draft)
     return registry

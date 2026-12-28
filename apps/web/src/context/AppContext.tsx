@@ -109,8 +109,47 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [selectedProductId])
 
   useEffect(() => {
-    void refreshAll()
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+    let cancelled = false
+    Promise.all([
+      api.health(),
+      api.getAccounts(),
+      api.getProducts(),
+      api.getDashboardSummary(),
+      api.getLeads({ page: 1, page_size: 100 }),
+      api.getDiscoveryRuns(),
+      api.getEvaluationFixtures(),
+    ])
+      .then(([healthRes, accountsRes, productsRes, summaryRes, leadsRes, runsRes, fixturesRes]) => {
+        if (cancelled) return
+        setHealth(healthRes)
+        setApiState(healthRes.status === 'ok' ? 'connected' : 'degraded')
+        setAccounts(accountsRes)
+        setProducts(productsRes)
+        if (productsRes.length > 0 && !productsRes.some((p) => p.product_id === 'P01')) {
+          setSelectedProductId(productsRes[0].product_id)
+        }
+        setSummary(summaryRes)
+        setLeads(leadsRes.items)
+        setDiscoveryRuns(runsRes)
+        setEvalFixtures(fixturesRes)
+      })
+      .catch((err) => {
+        if (cancelled) return
+        setApiState('offline')
+        setHealth(null)
+        setApiError(
+          err instanceof Error
+            ? err.message
+            : 'Unable to reach AssessHub API. Ensure FastAPI and PostgreSQL are running.',
+        )
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   const updateLeadStatus = useCallback(
     async (leadId: string, status: string) => {

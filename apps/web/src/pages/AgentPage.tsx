@@ -70,8 +70,23 @@ export function AgentPage() {
   }, [activeRun, loadRunDetails])
 
   useEffect(() => {
-    void loadRuns()
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+    let cancelled = false
+    api
+      .getAgentRuns()
+      .then((list) => {
+        if (cancelled) return
+        setRuns(list)
+        if (list.length > 0) {
+          void loadRunDetails(list[0].id)
+        }
+      })
+      .catch(() => {
+        // handled by ApiErrorBanner
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [loadRunDetails])
 
   // Poll active run every 2.5s while running
   useEffect(() => {

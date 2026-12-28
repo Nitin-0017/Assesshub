@@ -27,8 +27,19 @@ export function DecisionMakersPage() {
   }, [])
 
   useEffect(() => {
-    void loadDms()
-  }, [loadDms])
+    let cancelled = false
+    api
+      .getDecisionMakers()
+      .then((rows) => {
+        if (!cancelled) setDms(rows)
+      })
+      .catch(() => {
+        // handled by ApiErrorBanner
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   const openEvidence = async (dm: ApiDecisionMaker) => {
     setSelectedDm(dm)
