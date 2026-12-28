@@ -313,3 +313,171 @@ def test_agent_orchestrator_end_to_end_reuses_evidence_and_skips_duplicate_draft
     )
     assert done2.status == "completed"
     assert db_session.query(OutreachDraft).filter_by(lead_id="L006", channel="email").count() == 1
+
+
+def test_format_greeting_and_punctuation_cases():
+    from app.services.outreach.outreach_service import format_greeting
+
+    assert format_greeting("Pankaj Singh") == "Hello Pankaj Singh,"
+    assert format_greeting("Pankaj Singh,") == "Hello Pankaj Singh,"
+    assert format_greeting("Pankaj Singh,,") == "Hello Pankaj Singh,"
+    assert format_greeting("Pankaj Singh, ,") == "Hello Pankaj Singh,"
+    assert format_greeting("Pankaj Singh..") == "Hello Pankaj Singh,"
+    assert format_greeting("Pankaj Singh,.") == "Hello Pankaj Singh,"
+    assert format_greeting("  Pankaj   Singh ,,  ") == "Hello Pankaj Singh,"
+    assert format_greeting("Pankaj Singh", salutation="Hi") == "Hi Pankaj Singh,"
+    assert format_greeting("A. P. Singh") == "Hello A. P. Singh,"
+    assert format_greeting("Jean-Luc O'Connor") == "Hello Jean-Luc O'Connor,"
+    assert format_greeting(None) == "Hello Talent Acquisition Team,"
+    assert format_greeting("   ,,  ") == "Hello Talent Acquisition Team,"
+    assert format_greeting("", fallback_role="Chief Human Resources Officer,") == (
+        "Hello Chief Human Resources Officer,"
+    )
+
+
+def test_draft_validator_greeting_punctuation_regression():
+    base_body = (
+        "\n\nI noticed IDFC FIRST Bank is recruiting from campus. Our high-volume hiring solution "
+        "supports role-mapped assessments and structured screening without adding manual overhead "
+        "for your team. Would you be open to a brief conversation next week?\n\n"
+        "Best regards,\nAssessHub Team"
+    )
+    bad_greetings = [
+        "Hello Pankaj Singh,,",
+        "Hello Pankaj Singh, ,",
+        "Hello Pankaj Singh..",
+        "Hello Pankaj Singh,.",
+        "Hello Pankaj Singh ,,",
+        "Hello ,",
+        "Hi,,",
+    ]
+    for greeting in bad_greetings:
+        st, warns = validate_outreach_draft(
+            channel="email",
+            subject="Campus hiring support",
+            body=f"{greeting}{base_body}",
+            company_name="IDFC FIRST Bank",
+            evidence_references=["https://careers.idfcfirst.bank.in/in/en/faq"],
+        )
+        assert st == "invalid", f"Expected invalid for {greeting!r}, got {st}"
+        assert "Draft contains malformed greeting punctuation." in warns
+
+    good_greetings = [
+        "Hello Pankaj Singh,",
+        "Hello Talent Acquisition Team,",
+        "Hello Chief Human Resources Officer,",
+        "Hi Pankaj Singh,",
+        "Hello A. P. Singh,",
+        "Hello Jean-Luc O'Connor,",
+    ]
+    for greeting in good_greetings:
+        st, warns = validate_outreach_draft(
+            channel="email",
+            subject="Campus hiring support",
+            body=f"{greeting}{base_body} More context...",
+            company_name="IDFC FIRST Bank",
+            evidence_references=["https://careers.idfcfirst.bank.in/in/en/faq"],
+        )
+        assert st == "valid", f"Expected valid for {greeting!r}, got {st} ({warns})"
+        assert warns == []
+
+
+def test_fallback_drafts_never_produce_duplicate_punctuation():
+    from app.services.outreach.outreach_service import _fallback_draft
+
+    for channel in ("email", "linkedin_note", "linkedin_followup"):
+        draft = _fallback_draft(
+            channel=channel,
+            company_name="IDFC FIRST Bank",
+            product_name="High-volume hiring",
+            signal_summary="Campus hiring update",
+            source_url="https://careers.idfcfirst.bank.in/in/en/faq",
+            dm_name="Pankaj Singh,,",
+            dm_title="Chief Human Resources Officer",
+        )
+        assert ",," not in draft.greeting
+        assert ", ," not in draft.greeting
+        assert draft.greeting == "Hello Pankaj Singh,"
+        assert draft.body.startswith("Hello Pankaj Singh,")
+
+        draft_empty = _fallback_draft(
+            channel=channel,
+            company_name="IDFC FIRST Bank",
+            product_name="High-volume hiring",
+            signal_summary="Campus hiring update",
+            source_url="https://careers.idfcfirst.bank.in/in/en/faq",
+            dm_name="  ",
+            dm_title="Chief Human Resources Officer",
+        )
+        assert draft_empty.greeting == "Hello Talent Acquisition Team,"
+        assert draft_empty.body.startswith("Hello Talent Acquisition Team,")
+
+
+def test_llm_malformed_greeting_is_rejected_before_approval(db_session, monkeypatch):
+    import json
+    from unittest.mock import MagicMock
+    import httpx
+    from app.core.config import settings
+    from app.models import Account, Lead, Product
+    from app.services.outreach.outreach_service import generate_outreach_draft_for_lead
+
+    db_session.add(Product(product_id="P01", product_name="High-volume hiring", description="Assessments"))
+    db_session.add(
+        Account(
+            account_id="A04",
+            company_name="IDFC FIRST Bank",
+            target_role="Head of Talent Acquisition",
+            research_angles="campus hiring",
+            official_career_url="https://careers.idfcfirst.bank.in",
+        )
+    )
+    db_session.add(
+        Lead(
+            lead_id="L099",
+            account_id="A04",
+            company_name="IDFC FIRST Bank",
+            product_id="P01",
+            event_summary="Campus recruitment FAQ",
+            published_date="2026-12-10",
+            exact_source_url="https://careers.idfcfirst.bank.in/in/en/faq",
+            intent_label="Warm",
+            reason="Verified",
+            classification_eligible=True,
+            date_verified=True,
+            event_fingerprint="fp-l099-greet",
+        )
+    )
+    db_session.commit()
+
+    bad_payload = {
+        "channel": "email",
+        "subject": "Campus hiring assessment support",
+        "greeting": "Hello Pankaj Singh,,",
+        "opening": "Noticed IDFC FIRST Bank update.",
+        "personalization": "CHRO context",
+        "value_proposition": "Structured assessments",
+        "call_to_action": "Open to a brief call?",
+        "body": (
+            "Hello Pankaj Singh,,\n\n"
+            "I noticed IDFC FIRST Bank is recruiting from campus. Our high-volume hiring solution "
+            "supports role-mapped assessments and structured screening without adding manual overhead "
+            "for your recruiting team. Would you be open to a brief conversation next week?\n\n"
+            "Best regards,\nAssessHub Team"
+        ),
+        "evidence_references": ["https://careers.idfcfirst.bank.in/in/en/faq"],
+        "warnings": [],
+    }
+    mock_resp = MagicMock()
+    mock_resp.status_code = 200
+    mock_resp.json.return_value = {"choices": [{"message": {"content": json.dumps(bad_payload)}}]}
+    mock_client = MagicMock()
+    mock_client.__enter__.return_value.post.return_value = mock_resp
+
+    monkeypatch.setattr(settings, "groq_api_key", "mock-key")
+    monkeypatch.setattr(settings, "llm_provider", "groq")
+    monkeypatch.setattr(httpx, "Client", lambda *a, **kw: mock_client)
+
+    draft = generate_outreach_draft_for_lead(db_session, lead_id="L099", channel="email", use_llm=True)
+    assert draft.validation_status == "invalid"
+    assert draft.draft_status == "Needs Review"
+    assert "Draft contains malformed greeting punctuation." in draft.warnings_json

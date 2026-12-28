@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
 import json
+import re
 import httpx
 from pydantic import ValidationError
 from sqlalchemy import select
@@ -33,6 +34,30 @@ def check_outreach_eligibility(
     return False, "Lead does not satisfy outreach eligibility rules."
 
 
+_TRAILING_GREETING_PUNCT_RE = re.compile(r"[\s,.;:!?]+$")
+
+
+def format_greeting(
+    name: str | None = None,
+    *,
+    fallback_role: str = "Talent Acquisition Team",
+    salutation: str = "Hello",
+) -> str:
+    """
+    Build a greeting with exactly one trailing comma.
+    Strips whitespace and repeated trailing punctuation while preserving internal
+    hyphens, apostrophes, initials, and spaces inside names.
+    """
+    cleaned_salutation = re.sub(r"[\s,.;:!?]+$", "", (salutation or "Hello").strip()) or "Hello"
+    raw = (name or "").strip()
+    cleaned = _TRAILING_GREETING_PUNCT_RE.sub("", raw)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    if not cleaned:
+        fallback_clean = _TRAILING_GREETING_PUNCT_RE.sub("", (fallback_role or "Talent Acquisition Team").strip())
+        cleaned = re.sub(r"\s+", " ", fallback_clean).strip() or "Talent Acquisition Team"
+    return f"{cleaned_salutation} {cleaned},"
+
+
 def _fallback_draft(
     *,
     channel: OutreachChannel,
@@ -43,7 +68,7 @@ def _fallback_draft(
     dm_name: str | None,
     dm_title: str | None,
 ) -> GeneratedDraftPayload:
-    greeting = f"Hello {dm_name}," if dm_name else "Hello Talent Acquisition team,"
+    greeting = format_greeting(dm_name, fallback_role="Talent Acquisition Team")
     refs = [source_url] if source_url else []
     role_ctx = f" given your role as {dm_title}" if dm_title else ""
 
