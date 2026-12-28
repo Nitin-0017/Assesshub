@@ -222,6 +222,26 @@ export interface ApiBenchmarkRun {
   created_at: string
 }
 
+export interface ApiAuditRow {
+  lead_id: string
+  account_id: string | null
+  company_name: string
+  source_domain: string | null
+  source_category: string
+  published_date: string | null
+  retrieved_date: string | null
+  date_verification_status: string
+  signal_type: string
+  eligibility_status: string
+  eligibility_reasons: string[]
+  intent_label: string
+  confidence: number | null
+  matched_rules: string[]
+  reason: string
+  used_llm: boolean
+  source_url: string | null
+}
+
 export interface ApiBenchmarkCase {
   fixture_id: string
   fictional_account: string
@@ -292,4 +312,5 @@ export const api = {
   getBenchmarkRuns: () => request<ApiBenchmarkRun[]>('/api/evaluation/benchmark-runs'),
   getBenchmarkRunCases: (runId: number) =>
     request<ApiBenchmarkCase[]>(`/api/evaluation/benchmark-runs/${runId}/cases`),
+  getEvidenceAudit: () => request<ApiAuditRow[]>('/api/evaluation/audit'),
 }

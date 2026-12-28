@@ -69,6 +69,8 @@ def _classify_and_persist_lead(db: Session, lead: Lead, *, use_llm: bool = False
         source_category=result.eligibility.source_category,
         reporting_period=result.eligibility.reporting_period,
         date_verification_method=result.eligibility.date_verification_method,
+        date_verification_status=result.date_verification_status,
+        signal_type=result.signal_type,
         matched_rules_json=json.dumps(result.rule_evaluation.matched_rules),
         reasoning=result.reasoning,
         ai_reasoning=result.ai_reasoning,
@@ -82,14 +84,11 @@ def _classify_and_persist_lead(db: Session, lead: Lead, *, use_llm: bool = False
     )
     db.add(record)
 
-    # Update live lead's current classification summary while preserving history in signal_classifications
+    # Fix Phase 4 bug: future-dated or excluded evidence must NEVER be marked date_verified=True
     lead.intent_label = result.intent_label
     lead.confidence = result.confidence
     lead.reason = result.reasoning
-    lead.date_verified = result.eligibility.date_verification_method in (
-        "explicit_publication_date",
-        "fixture_age_days",
-    )
+    lead.date_verified = result.date_verification_status == "verified"
     lead.classification_eligible = result.eligibility.eligible
     lead.missing_evidence_json = json.dumps(result.missing_evidence)
     lead.updated_at = datetime.now(timezone.utc)
@@ -110,6 +109,8 @@ def _serialize_signal_cls(row: SignalClassification) -> dict:
         "source_category": row.source_category,
         "reporting_period": row.reporting_period,
         "date_verification_method": row.date_verification_method,
+        "date_verification_status": row.date_verification_status,
+        "signal_type": row.signal_type,
         "matched_rules": _parse_list(row.matched_rules_json),
         "reasoning": row.reasoning,
         "ai_reasoning": row.ai_reasoning,
@@ -129,6 +130,7 @@ def _serialize_account_cls(row: AccountClassification) -> dict:
         "account_id": row.account_id,
         "product_id": row.product_id,
         "intent_label": row.intent_label,
+        "evidence_status": row.evidence_status,
         "confidence": row.confidence,
         "supporting_signal_ids": _parse_list(row.supporting_signal_ids_json),
         "matched_rules": _parse_list(row.matched_rules_json),
@@ -232,6 +234,7 @@ def classify_account_aggregate(
         account_id=account_id,
         product_id=product_id,
         intent_label=agg["intent_label"],
+        evidence_status=agg["evidence_status"],
         confidence=agg["confidence"],
         supporting_signal_ids_json=json.dumps(agg["supporting_signal_ids"]),
         matched_rules_json=json.dumps(agg["matched_rules"]),
@@ -354,6 +357,48 @@ def get_benchmark_run(run_id: int, db: Session = Depends(get_db)):
     if row is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Benchmark run not found")
     return _serialize_benchmark_run(row)
+
+
+@router.get("/evaluation/audit", tags=["Evaluation"])
+def get_live_evidence_audit(db: Session = Depends(get_db)):
+    """
+    Real live evidence audit table strictly separated from synthetic T01-T12 benchmarks.
+    Joins each live lead with its latest signal_classification record.
+    """
+    leads = list(db.scalars(select(Lead).order_by(Lead.account_id, Lead.id)).all())
+    rows = []
+    for lead in leads:
+        latest = db.scalar(
+            select(SignalClassification)
+            .where(SignalClassification.lead_id == lead.lead_id)
+            .order_by(desc(SignalClassification.classified_at), desc(SignalClassification.id))
+        )
+        rows.append(
+            {
+                "lead_id": lead.lead_id,
+                "account_id": lead.account_id,
+                "company_name": lead.company_name,
+                "source_domain": lead.source_domain,
+                "source_category": latest.source_category if latest else "unknown",
+                "published_date": lead.published_date,
+                "retrieved_date": lead.retrieved_date,
+                "date_verification_status": (
+                    latest.date_verification_status
+                    if latest and latest.date_verification_status
+                    else ("verified" if lead.date_verified else "missing")
+                ),
+                "signal_type": latest.signal_type if latest else "unknown",
+                "eligibility_status": latest.eligibility_status if latest else "needs_review",
+                "eligibility_reasons": _parse_list(latest.eligibility_reasons_json) if latest else [],
+                "intent_label": latest.intent_label if latest else lead.intent_label,
+                "confidence": latest.confidence if latest else lead.confidence,
+                "matched_rules": _parse_list(latest.matched_rules_json) if latest else [],
+                "reason": latest.reasoning if latest else lead.reason,
+                "used_llm": latest.used_llm if latest else False,
+                "source_url": lead.exact_source_url,
+            }
+        )
+    return rows
 
 
 @router.get("/evaluation/benchmark-runs/{run_id}/cases", tags=["Evaluation"])

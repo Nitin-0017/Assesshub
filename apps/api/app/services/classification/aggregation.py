@@ -12,32 +12,41 @@ _PRIORITY_ORDER: dict[str, int] = {
 
 def aggregate_account_intent(signal_records: list[dict]) -> dict:
     """
-    Aggregate multiple signal classifications for a single account without averaging
-    or double-counting duplicates/excluded records.
+    Aggregate multiple signal classifications for a single account.
 
-    Algorithm:
-    1. Filter out 'Excluded' and duplicate records.
-    2. Prefer highest-strength eligible label (Hot > Warm > Low).
-    3. If only 'Needs Review' records exist, account stays 'Needs Review'.
-    4. Detect conflict when both Hot/Warm and Low recent signals exist, flagging it
-       explicitly in reasoning without hiding either side.
+    Separates Account Intelligence Status (`evidence_status`) from Intent Label:
+      - No signals -> intent_label="Not classified", evidence_status="No Signals Discovered", confidence=None
+      - Only excluded signals -> intent_label="Not classified", evidence_status="All Evidence Excluded", confidence=None
+      - Only Needs Review signals -> intent_label="Needs Review", evidence_status="Insufficient Evidence", confidence=None
+      - Verified stale/low signals -> intent_label="Low", evidence_status="Classified"
+      - Verified Warm/Hot signals -> intent_label="Warm"/"Hot", evidence_status="Qualified"
     """
+    if not signal_records:
+        return {
+            "intent_label": "Not classified",
+            "evidence_status": "No Signals Discovered",
+            "confidence": None,
+            "supporting_signal_ids": [],
+            "matched_rules": [],
+            "missing_evidence": ["verified_public_evidence"],
+            "reasoning": "No signals discovered for this account.",
+        }
+
     active = [s for s in signal_records if s.get("intent_label") != "Excluded"]
     if not active:
         return {
-            "intent_label": "Needs Review" if not signal_records else "Excluded",
-            "confidence": 0.0,
+            "intent_label": "Not classified",
+            "evidence_status": "All Evidence Excluded",
+            "confidence": None,
             "supporting_signal_ids": [],
             "matched_rules": [],
-            "missing_evidence": ["verified_eligible_evidence"],
+            "missing_evidence": ["credible_verified_source"],
             "reasoning": (
-                "No eligible non-duplicate evidence available for this account."
-                if signal_records
-                else "No signals discovered for this account yet."
+                f"{len(signal_records)} signal(s) were discovered, "
+                "but none passed the source credibility or date validity policy."
             ),
         }
 
-    # Prefer Hot/Warm/Low over Needs Review when eligible signals exist
     decided = [s for s in active if s.get("intent_label") in ("Hot", "Warm", "Low")]
     pool = decided if decided else active
 
@@ -45,13 +54,20 @@ def aggregate_account_intent(signal_records: list[dict]) -> dict:
         pool,
         key=lambda s: (
             _PRIORITY_ORDER.get(s.get("intent_label", "Needs Review"), 9),
-            -(s.get("confidence") or 0.0),
+            -(s.get("confidence") if s.get("confidence") is not None else -1.0),
         ),
     )[0]
 
-    best_label: ClassificationLabel = best["intent_label"]
+    best_label: ClassificationLabel | str = best["intent_label"]
     labels_seen = {s["intent_label"] for s in pool}
     has_conflict = ("Hot" in labels_seen or "Warm" in labels_seen) and "Low" in labels_seen
+
+    if best_label in ("Hot", "Warm"):
+        evidence_status = "Qualified"
+    elif best_label == "Low":
+        evidence_status = "Classified"
+    else:
+        evidence_status = "Insufficient Evidence"
 
     supporting_ids = [s["lead_id"] for s in pool if s.get("lead_id")]
     matched_rules: list[str] = []
@@ -66,14 +82,15 @@ def aggregate_account_intent(signal_records: list[dict]) -> dict:
 
     reasoning = (
         f"Aggregated from {len(pool)} non-excluded signal(s); "
-        f"highest-priority label is {best_label} (primary signal: {best.get('lead_id')})."
+        f"primary signal {best.get('lead_id')} → {best_label} ({evidence_status})."
     )
     if has_conflict:
         reasoning += " Conflicting lower-intent evidence also exists and is preserved for review."
 
     return {
         "intent_label": best_label,
-        "confidence": float(best.get("confidence") or 0.0),
+        "evidence_status": evidence_status,
+        "confidence": best.get("confidence"),
         "supporting_signal_ids": supporting_ids,
         "matched_rules": matched_rules,
         "missing_evidence": missing_evidence,

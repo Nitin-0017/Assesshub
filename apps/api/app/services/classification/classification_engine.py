@@ -157,9 +157,42 @@ def classify_signal(
     rule_eval = evaluate_signal_rules(text=combined_text, eligibility=eligibility)
 
     final_label: ClassificationLabel = rule_eval.proposed_label
-    confidence = 0.9 if rule_eval.evidence_strength == "strong" else (
-        0.75 if rule_eval.evidence_strength == "moderate" else 0.55
-    )
+    # Only assign non-null confidence when evidence is actually evaluated (never 0.55 on Excluded/Missing)
+    if eligibility.status == "eligible":
+        confidence: float | None = (
+            0.9 if rule_eval.evidence_strength == "strong" else 0.75
+        )
+    else:
+        confidence = None
+
+    if "FUTURE_DATE" in eligibility.reason_codes:
+        date_verification_status = "future_date_invalid"
+    elif "MISSING_PUBLICATION_DATE" in eligibility.reason_codes:
+        date_verification_status = "missing"
+    elif eligibility.date_verification_method in ("explicit_publication_date", "fixture_age_days"):
+        date_verification_status = "verified"
+    elif eligibility.reporting_period:
+        date_verification_status = "reporting_period_only"
+    else:
+        date_verification_status = "unverified"
+
+    primary_rule = rule_eval.matched_rules[0] if rule_eval.matched_rules else ""
+    signal_type_map = {
+        "RULE_HOT_EXPLICIT_VENDOR_NEED": "vendor_requirement",
+        "RULE_HOT_HIRING_TECH_EVAL": "hiring_tech_eval",
+        "RULE_WARM_RECRUITMENT_DRIVE": "recruitment_drive",
+        "RULE_WARM_BRANCH_EXPANSION": "branch_expansion",
+        "RULE_WARM_TA_TRANSFORMATION": "ta_transformation",
+        "RULE_STALE_OR_CLOSED": "stale_or_closed",
+        "RULE_LOW_ISOLATED_ROLE": "isolated_role",
+        "RULE_LOW_UNRELATED_NEWS": "unrelated_news",
+        "RULE_LOW_BARE_APPOINTMENT": "leadership_appointment",
+        "RULE_MISSING_EVIDENCE": "missing_evidence",
+        "RULE_DUPLICATE_EVENT": "duplicate_evidence",
+        "RULE_EXCLUDED_ELIGIBILITY": "excluded_evidence",
+    }
+    signal_type = signal_type_map.get(primary_rule, "unknown")
+
     ai_reasoning: str | None = None
     llm_error: str | None = None
     used_llm = False
@@ -216,6 +249,8 @@ def classify_signal(
         lead_id=lead_id,
         intent_label=final_label,
         confidence=confidence,
+        date_verification_status=date_verification_status,
+        signal_type=signal_type,
         eligibility=eligibility,
         rule_evaluation=rule_eval,
         reasoning=explanation,

@@ -108,14 +108,29 @@ def test_stale_evidence_classified_low_not_hot():
 def test_account_aggregation_ignores_excluded_and_flags_conflict():
     agg = aggregate_account_intent(
         [
-            {"lead_id": "L1", "intent_label": "Excluded", "confidence": 0.9, "matched_rules": [], "missing_evidence": []},
+            {"lead_id": "L1", "intent_label": "Excluded", "confidence": None, "matched_rules": [], "missing_evidence": []},
             {"lead_id": "L2", "intent_label": "Warm", "confidence": 0.75, "matched_rules": ["RULE_WARM_BRANCH_EXPANSION"], "missing_evidence": []},
             {"lead_id": "L3", "intent_label": "Low", "confidence": 0.6, "matched_rules": ["RULE_STALE_OR_CLOSED"], "missing_evidence": []},
         ]
     )
     assert agg["intent_label"] == "Warm"
+    assert agg["evidence_status"] == "Qualified"
     assert "L1" not in agg["supporting_signal_ids"]
     assert "Conflicting" in agg["reasoning"]
+
+    # No signals discovered -> Not classified, confidence=None
+    agg_empty = aggregate_account_intent([])
+    assert agg_empty["intent_label"] == "Not classified"
+    assert agg_empty["evidence_status"] == "No Signals Discovered"
+    assert agg_empty["confidence"] is None
+
+    # All signals excluded -> Not classified, All Evidence Excluded, confidence=None
+    agg_excl = aggregate_account_intent(
+        [{"lead_id": "LX", "intent_label": "Excluded", "confidence": None, "matched_rules": [], "missing_evidence": []}]
+    )
+    assert agg_excl["intent_label"] == "Not classified"
+    assert agg_excl["evidence_status"] == "All Evidence Excluded"
+    assert agg_excl["confidence"] is None
 
 
 def test_benchmark_t01_to_t12_and_api(seeded_client):

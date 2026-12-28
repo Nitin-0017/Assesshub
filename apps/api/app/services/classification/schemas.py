@@ -55,7 +55,9 @@ class LLMClassificationProposal(BaseModel):
 class SignalClassificationResult(BaseModel):
     lead_id: str | None = None
     intent_label: ClassificationLabel
-    confidence: float = Field(ge=0.0, le=1.0)
+    confidence: float | None = Field(default=None, ge=0.0, le=1.0)
+    date_verification_status: str = "unverified"
+    signal_type: str = "unknown"
     eligibility: EligibilityResult
     rule_evaluation: RuleEvaluationResult
     reasoning: str
