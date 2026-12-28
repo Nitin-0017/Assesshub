@@ -19,7 +19,9 @@ class TavilySearchProvider(BaseSearchProvider):
         timeout_seconds: float | None = None,
         max_retries: int | None = None,
     ) -> None:
-        self._api_key = (api_key if api_key is not None else settings.search_api_key).strip()
+        self._api_key = (
+            api_key if api_key is not None else settings.effective_search_api_key
+        ).strip()
         self._timeout = timeout_seconds or settings.research_timeout_seconds
         self._max_retries = max_retries if max_retries is not None else settings.research_max_retries
 

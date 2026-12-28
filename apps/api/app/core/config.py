@@ -18,12 +18,17 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
     workbook_path: str = str(ROOT_DIR / "docs" / "AssessHub_Project_1_Starter_Data_Pack.xlsx")
 
-    # Phase 3 research & AI providers
+    # Provider-specific env vars (preferred)
+    tavily_api_key: str = ""
+    groq_api_key: str = ""
+    groq_model: str = ""
+
+    # Generic provider env vars (supported aliases)
     search_provider: str = "tavily"
     search_api_key: str = ""
-    llm_provider: str = "openai"
+    llm_provider: str = "groq"
     llm_api_key: str = ""
-    llm_model: str = "gpt-4o-mini"
+    llm_model: str = "openai/gpt-oss-20b"
     max_results_per_query: int = 5
     research_timeout_seconds: float = 15.0
     research_max_retries: int = 2
@@ -34,12 +39,24 @@ class Settings(BaseSettings):
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
 
     @property
+    def effective_search_api_key(self) -> str:
+        return (self.tavily_api_key or self.search_api_key).strip()
+
+    @property
+    def effective_llm_api_key(self) -> str:
+        return (self.groq_api_key or self.llm_api_key).strip()
+
+    @property
+    def effective_llm_model(self) -> str:
+        return (self.groq_model or self.llm_model or "openai/gpt-oss-20b").strip()
+
+    @property
     def search_configured(self) -> bool:
-        return bool(self.search_provider.strip() and self.search_api_key.strip())
+        return bool(self.search_provider.strip() and self.effective_search_api_key)
 
     @property
     def llm_configured(self) -> bool:
-        return bool(self.llm_provider.strip() and self.llm_api_key.strip())
+        return bool(self.llm_provider.strip() and self.effective_llm_api_key)
 
 
 settings = Settings()

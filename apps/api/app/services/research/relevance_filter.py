@@ -1,4 +1,5 @@
 import json
+import time
 import httpx
 from pydantic import ValidationError
 from app.core.config import settings
@@ -67,8 +68,10 @@ class OpenAIRelevanceFilter(BaseRelevanceFilter):
         timeout_seconds: float | None = None,
     ) -> None:
         self.provider_name = provider_name
-        self._api_key = (api_key if api_key is not None else settings.llm_api_key).strip()
-        self._model = (model or settings.llm_model or "gpt-4o-mini").strip()
+        self._api_key = (
+            api_key if api_key is not None else settings.effective_llm_api_key
+        ).strip()
+        self._model = (model or settings.effective_llm_model).strip()
         self._endpoint = endpoint or self._DEFAULT_ENDPOINT
         self._timeout = timeout_seconds or settings.research_timeout_seconds
 
@@ -107,10 +110,27 @@ class OpenAIRelevanceFilter(BaseRelevanceFilter):
         }
         headers = {"Authorization": f"Bearer {self._api_key}"}
 
+        last_exc: Exception | None = None
         with httpx.Client(timeout=self._timeout) as client:
-            resp = client.post(self._endpoint, json=body, headers=headers)
-            resp.raise_for_status()
-            content = resp.json()["choices"][0]["message"]["content"]
+            for attempt in range(settings.research_max_retries + 1):
+                try:
+                    resp = client.post(self._endpoint, json=body, headers=headers)
+                    if resp.status_code == 429 and attempt < settings.research_max_retries:
+                        time.sleep(1.5 * (attempt + 1))
+                        continue
+                    resp.raise_for_status()
+                    content = resp.json()["choices"][0]["message"]["content"]
+                    break
+                except Exception as exc:
+                    last_exc = exc
+                    if attempt < settings.research_max_retries:
+                        time.sleep(1.0 * (attempt + 1))
+                        continue
+                    raise
+            else:
+                raise RuntimeError(
+                    f"LLM request failed after retries: {type(last_exc).__name__}"
+                )
 
         try:
             parsed = json.loads(content)

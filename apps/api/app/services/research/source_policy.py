@@ -14,6 +14,8 @@ BLOCKED_DOMAIN_PATTERNS = (
     "x.com",
     "tiktok.com",
     "pinterest.com",
+    "studyfordreams.",
+    "freejobalert",
 )
 
 # Reputable business news & public tender portals aligned with Signal Rules
