@@ -136,11 +136,30 @@ class SafePageFetcher:
                             error=f"Access restricted (HTTP {resp.status_code}); not bypassed.",
                         )
                     resp.raise_for_status()
-                    html = resp.text[:250_000]
+                    content_type = (resp.headers.get("content-type") or "").lower()
+                    if content_type and not any(
+                        t in content_type for t in ("text/", "html", "xml", "json")
+                    ):
+                        return FetchedSource(
+                            original_url=url,
+                            canonical_url=canonical,
+                            domain=domain,
+                            title=fallback_title or domain,
+                            text="",
+                            published_date=known_date,
+                            retrieved_date=retrieved,
+                            accessible=False,
+                            error=f"Unsupported binary content-type: {content_type.split(';')[0]}",
+                        )
+                    html = resp.text[:250_000].replace("\x00", "")
                     parser = _TextExtractor()
                     parser.feed(html)
-                    extracted_title = " ".join(parser.title_parts).strip() or fallback_title or domain
-                    extracted_text = re.sub(r"\s+", " ", " ".join(parser.text_parts)).strip()[:12_000]
+                    extracted_title = (
+                        " ".join(parser.title_parts).replace("\x00", "").strip()
+                        or fallback_title
+                        or domain
+                    )
+                    extracted_text = re.sub(r"\s+", " ", " ".join(parser.text_parts)).replace("\x00", "").strip()[:12_000]
                     pub_date = known_date or extract_published_date_from_html(html)
                     return FetchedSource(
                         original_url=url,

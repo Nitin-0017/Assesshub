@@ -402,6 +402,11 @@ def run_agent_orchestrator(
                             )
             db.commit()
         except Exception as exc:
+            db.rollback()
+            run = db.get(AgentRun, run_id)
+            acc_run = db.get(AgentAccountRun, acc_run.id) if acc_run.id else acc_run
+            if run is None:
+                raise
             failed_accounts += 1
             run.total_errors += 1
             acc_run.status = "failed"

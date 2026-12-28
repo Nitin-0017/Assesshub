@@ -317,3 +317,33 @@ def test_discovery_partial_failure_and_empty_results(seeded_client, db_session):
     )
     assert run_fail.status == "failed"
     assert run_fail.queries_executed >= 1
+
+
+def test_safe_page_fetcher_skips_binary_pdf_and_strips_nul_bytes():
+    import httpx
+    from app.services.research.page_fetcher import SafePageFetcher
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith(".pdf"):
+            return httpx.Response(
+                200,
+                headers={"content-type": "application/pdf"},
+                content=b"%PDF-1.4\x00binary\x00data",
+            )
+        return httpx.Response(
+            200,
+            headers={"content-type": "text/html; charset=utf-8"},
+            content=b"<html><title>Test\x00Bank</title><body>Hiring\x00now</body></html>",
+        )
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    fetcher = SafePageFetcher(respect_robots=False, client=client)
+
+    pdf_res = fetcher.fetch("https://example.com/recruitment.pdf")
+    assert pdf_res.accessible is False
+    assert "binary content-type" in (pdf_res.error or "").lower()
+
+    html_res = fetcher.fetch("https://example.com/careers")
+    assert html_res.accessible is True
+    assert "\x00" not in html_res.title
+    assert "\x00" not in html_res.text
