@@ -1,43 +1,34 @@
 # AssessHub Production Deployment Guide
 
 Target stack:
-- **Database**: Render PostgreSQL 16
+- **Database**: Neon PostgreSQL 16 (serverless Postgres with built-in pooler)
 - **Backend**: Render Web Service (Python, single instance)
 - **Frontend**: Vercel (Vite + React SPA)
 
-> **Security notice:** Rotate `TAVILY_API_KEY` and `GROQ_API_KEY` before entering them in Render because development keys were previously shared in chat. Never place backend secrets in Vercel `VITE_*` variables.
+> **Security notice:** Rotate `TAVILY_API_KEY`, `GROQ_API_KEY`, and your Neon database password before public deployment if they were previously shared in chat. Never place backend secrets in Vercel `VITE_*` variables.
 
 ---
 
-## 1. Render PostgreSQL
+## 1. Neon PostgreSQL 16
 
-1. In the Render Dashboard, create a **PostgreSQL** database:
-   - **Name**: `assesshub-db`
-   - **PostgreSQL Version**: `16`
-   - **Region**: Choose the same region as the backend (e.g., `Singapore` or `Oregon`)
-   - **Plan**: `Free` (demo) or `Starter` (persistent always-on)
-2. Copy the **Internal Database URL** (Render automatically supplies `postgres://...`; AssessHub normalizes it to `postgresql+psycopg://...` inside `app/core/config.py`).
-3. After migrations run (Step 2), seed the starter workbook **once** (idempotent — safe to re-run, never deletes data):
-   ```bash
-   cd apps/api
-   python -m app.scripts.seed
-   ```
-   This seeds:
-   - `6` products (`P01`–`P06`)
-   - `10` target bank accounts (`A01`–`A10`)
-   - `12` clearly separated **synthetic** benchmark fixtures (`T01`–`T12`) in `test_signals` (never inserted into live `leads`).
-   - Live evidence leads are **not** seeded synthetically; run the Master Agent or Discovery pipeline to populate real public-source evidence.
+1. In the Neon Console, use your existing project (`PostgreSQL 16`, region closest to Render e.g. `ap-southeast-1` / `Singapore`).
+2. Copy **two** connection strings (keep `sslmode=require&channel_binding=require` intact):
+   - **Pooled connection string** (host contains `-pooler.`) → set as `DATABASE_URL` in Render.
+   - **Direct connection string** (host without `-pooler.`) → set as `DATABASE_DIRECT_URL` in Render (used by Alembic migrations).
+3. AssessHub automatically normalizes `postgresql://` and `postgres://` to `postgresql+psycopg://` inside `apps/api/app/core/config.py`, keeping all SSL query parameters.
+4. When `DATABASE_URL` uses Neon's `-pooler.` host, `apps/api/app/core/database.py` automatically selects SQLAlchemy `NullPool` to avoid double pooling with Neon's PgBouncer.
 
 ---
 
 ## 2. Render Backend Web Service
 
 Option A — **Blueprint (`render.yaml`)**:
-- Click **New → Blueprint** in Render, connect the GitHub repository, and review `render.yaml`.
+- Click **New → Blueprint** in Render, connect the GitHub repository, and supply the `sync: false` secrets.
 
 Option B — **Manual Web Service**:
 - **Root Directory**: `apps/api`
 - **Runtime**: `Python 3`
+- **Region**: `Singapore` (matches Neon `ap-southeast-1`)
 - **Instances**: `1` (required for FastAPI `BackgroundTasks`)
 - **Build Command**: `pip install -r requirements.txt`
 - **Pre-Deploy Command**: `alembic upgrade head`
@@ -45,40 +36,45 @@ Option B — **Manual Web Service**:
 - **Health Check Path**: `/health`
 
 ### Required Backend Environment Variables (names only)
-- `ENVIRONMENT=production`
-- `DATABASE_URL` (Render Internal Database URL)
-- `CORS_ORIGINS` (`https://<your-vercel-app>.vercel.app`, comma-separated if multiple)
-- `TAVILY_API_KEY` (rotated key)
-- `GROQ_API_KEY` (rotated key)
-- `GROQ_MODEL=openai/gpt-oss-20b`
-- `SEARCH_PROVIDER=tavily`
-- `LLM_PROVIDER=groq`
-- `DEMO_ACCESS_TOKEN` (optional shared token for demo protection)
+- `ENVIRONMENT` = `production`
+- `DATABASE_URL` = `<NEON_POOLED_CONNECTION_URL>` (with `sslmode=require&channel_binding=require`)
+- `DATABASE_DIRECT_URL` = `<NEON_DIRECT_CONNECTION_URL>` (with `sslmode=require&channel_binding=require`)
+- `CORS_ORIGINS` = `https://<your-vercel-app>.vercel.app`
+- `TAVILY_API_KEY` = `<ROTATED_TAVILY_API_KEY>`
+- `GROQ_API_KEY` = `<ROTATED_GROQ_API_KEY>`
+- `GROQ_MODEL` = `openai/gpt-oss-20b`
+- `SEARCH_PROVIDER` = `tavily`
+- `LLM_PROVIDER` = `groq`
+- `DEMO_ACCESS_TOKEN` = `<OPTIONAL_DEMO_TOKEN>`
 
-> **Background-task limitation**: Agent runs execute in FastAPI `BackgroundTasks` inside a single instance. On restart, `app/main.py` automatically marks any previously active runs as `failed` (`"Interrupted by server restart."`) so they never stay stuck. This is suitable for a demo deployment, not a durable distributed queue.
+### One-Time Idempotent Seed (Render Shell)
+After `alembic upgrade head` completes during deploy, open Render Shell and run once:
+```bash
+python -m app.scripts.seed
+```
+This seeds `6` products (`P01`–`P06`), `10` target bank accounts (`A01`–`A10`), and `12` clearly separated **synthetic** benchmark fixtures (`T01`–`T12`) in `test_signals`. Live leads are never fabricated.
 
 ---
 
 ## 3. Vercel Frontend
 
-1. In Vercel, click **Add New → Project** and import the same GitHub repository.
+1. Import the same GitHub repository in Vercel.
 2. Configure:
    - **Root Directory**: `apps/web`
    - **Framework Preset**: `Vite`
    - **Build Command**: `npm run build`
    - **Output Directory**: `dist`
-3. Add environment variable:
-   - `VITE_API_BASE_URL=https://<your-render-backend>.onrender.com` (no trailing slash)
-4. Deploy. `apps/web/vercel.json` handles SPA rewrites so direct navigation and refresh work on:
-   `/`, `/agent`, `/discovery`, `/leads`, `/decision-makers`, `/outreach`, `/evaluation`.
-5. Copy the deployed Vercel URL back into Render's `CORS_ORIGINS` and redeploy the backend if needed.
+3. Set environment variable:
+   - `VITE_API_BASE_URL` = `https://<your-render-backend>.onrender.com` (no trailing slash)
+4. Deploy. `apps/web/vercel.json` handles SPA rewrites across all routes (`/`, `/agent`, `/discovery`, `/leads`, `/decision-makers`, `/outreach`, `/evaluation`).
+5. Add the final Vercel URL to Render's `CORS_ORIGINS`.
 
 ---
 
-## 4. Post-Deployment Verification Checklist
+## 4. Verification Checklist
 
 1. `GET https://<your-render-backend>.onrender.com/health` returns `{"status":"ok","database":"connected",...}`.
 2. `GET https://<your-render-backend>.onrender.com/docs` loads Swagger UI.
-3. Open every frontend route directly and refresh the browser (no 404s).
-4. Start one bounded Master Agent run (`P01`, 1–2 accounts) and confirm timeline polling and PostgreSQL persistence.
-5. Verify Decision Makers (`/decision-makers`) and Outreach Studio (`/outreach`) show strict verification labels, zero guessed emails, and **no Send button**.
+3. Directly visit and refresh all frontend routes (no 404s).
+4. Run one bounded Master Agent workflow (`P01`, 1–2 accounts) and verify persistence across refresh.
+5. Verify Decision Makers and Outreach Studio show strict verification labels, zero guessed emails, and **no Send button**.

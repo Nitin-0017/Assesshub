@@ -7,7 +7,7 @@ import app.models  # noqa: F401  (register all models on Base.metadata)
 
 
 config = context.config
-config.set_main_option("sqlalchemy.url", settings.normalized_database_url)
+config.set_main_option("sqlalchemy.url", settings.normalized_database_direct_url)
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)

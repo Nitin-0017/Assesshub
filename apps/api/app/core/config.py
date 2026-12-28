@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     environment: str = "development"
     demo_access_token: str = ""
     database_url: str = "postgresql+psycopg://assesshub:assesshub_dev_password@localhost:5432/assesshub"
+    database_direct_url: str = ""
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
     workbook_path: str = str(ROOT_DIR / "docs" / "AssessHub_Project_1_Starter_Data_Pack.xlsx")
 
@@ -45,14 +46,26 @@ class Settings(BaseSettings):
     def is_production(self) -> bool:
         return self.environment.strip().lower() in ("prod", "production")
 
-    @property
-    def normalized_database_url(self) -> str:
-        url = (self.database_url or "").strip()
+    @staticmethod
+    def _normalize_pg_url(raw_url: str) -> str:
+        url = (raw_url or "").strip()
         if url.startswith("postgres://"):
             return "postgresql+psycopg://" + url[len("postgres://") :]
         if url.startswith("postgresql://"):
             return "postgresql+psycopg://" + url[len("postgresql://") :]
         return url
+
+    @property
+    def normalized_database_url(self) -> str:
+        return self._normalize_pg_url(self.database_url)
+
+    @property
+    def normalized_database_direct_url(self) -> str:
+        return self._normalize_pg_url(self.database_direct_url or self.database_url)
+
+    @property
+    def uses_neon_pooler(self) -> bool:
+        return "-pooler." in self.normalized_database_url.lower()
 
     @property
     def cors_origin_list(self) -> list[str]:
