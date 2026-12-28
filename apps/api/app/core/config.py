@@ -33,6 +33,7 @@ class Settings(BaseSettings):
     research_timeout_seconds: float = 15.0
     research_max_retries: int = 2
     research_max_concurrency: int = 3
+    llm_pacing_seconds: float = 0.75
 
     @property
     def cors_origin_list(self) -> list[str]:

@@ -20,11 +20,14 @@ _HIRING_TERMS = (
     "screening",
 )
 
+# Strictly explicit publication-date metadata patterns (never guesses or infers dates)
 _DATE_PATTERNS = (
     re.compile(r'property=["\']article:published_time["\'][^>]*content=["\'](\d{4}-\d{2}-\d{2})', re.I),
     re.compile(r'content=["\'](\d{4}-\d{2}-\d{2})[^"\']*["\'][^>]*property=["\']article:published_time["\']', re.I),
+    re.compile(r'property=["\']og:published_time["\'][^>]*content=["\'](\d{4}-\d{2}-\d{2})', re.I),
     re.compile(r'"datePublished"\s*:\s*"(\d{4}-\d{2}-\d{2})', re.I),
-    re.compile(r'name=["\']pubdate["\'][^>]*content=["\'](\d{4}-\d{2}-\d{2})', re.I),
+    re.compile(r'name=["\'](?:pubdate|publish-date|publication_date|date)["\'][^>]*content=["\'](\d{4}-\d{2}-\d{2})', re.I),
+    re.compile(r'<time[^>]+datetime=["\'](\d{4}-\d{2}-\d{2})', re.I),
 )
 
 
@@ -41,7 +44,7 @@ def extract_published_date_from_html(html: str) -> str | None:
 
 def extract_verbatim_quote(text: str, max_chars: int = 320) -> str:
     """
-    Pick a short verbatim quotation from the retrieved source text that contains
+    Pick a short verbatim quotation from retrieved source text that contains
     hiring/assessment terms when available. Never synthesizes or rewrites text.
     """
     cleaned = re.sub(r"\s+", " ", text or "").strip()
@@ -80,7 +83,8 @@ def build_extracted_evidence(
         original_url=fetched.original_url,
         canonical_url=fetched.canonical_url,
         source_domain=fetched.domain,
-        published_date=fetched.published_date,  # Never invented when missing
+        # Strictly separate from retrieved_date; remains None when unverified
+        published_date=fetched.published_date,
         retrieved_date=fetched.retrieved_date,
         supporting_evidence_extract=quote,
         event_summary_hint=summary_hint,

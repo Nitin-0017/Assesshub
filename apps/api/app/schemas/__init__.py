@@ -51,6 +51,8 @@ class LeadOut(BaseModel):
     product_id: str | None = None
     event_summary: str
     published_date: str | None = None
+    date_verified: bool = False
+    classification_eligible: bool = False
     source_title: str | None = None
     source_domain: str | None = None
     exact_source_url: str | None = None
@@ -129,10 +131,14 @@ class DiscoveryRunOut(BaseModel):
     queries_executed: int = 0
     sources_found: int = 0
     sources_verified: int = 0
+    verified_dates_count: int = 0
     signals_found: int
     relevant_signals: int = 0
+    classification_eligible_count: int = 0
     duplicates_skipped: int
     rejected_signals: int = 0
+    rate_limited_requests: int = 0
+    permanent_provider_errors: int = 0
     errors: list[str] = Field(default_factory=list)
     note: str | None = None
 

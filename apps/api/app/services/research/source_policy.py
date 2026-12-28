@@ -1,7 +1,7 @@
 from urllib.parse import urlparse
 
 
-# Restricted / unapproved domains per Signal Rules (forums, social gossip, anonymous sites)
+# Restricted / low-quality / unapproved domains per Signal Rules
 BLOCKED_DOMAIN_PATTERNS = (
     "reddit.com",
     "quora.com",
@@ -14,8 +14,13 @@ BLOCKED_DOMAIN_PATTERNS = (
     "x.com",
     "tiktok.com",
     "pinterest.com",
+    # Low-quality job-alert aggregators observed during live validation
     "studyfordreams.",
     "freejobalert",
+    "sarkariresult",
+    "jobriya.",
+    "indgovtjobs.",
+    "fresherslive.",
 )
 
 # Reputable business news & public tender portals aligned with Signal Rules
@@ -64,7 +69,6 @@ def classify_source_domain(url: str, official_career_url: str | None = None) -> 
 
     if official_career_url:
         official_host = extract_domain(official_career_url)
-        # Match apex bank domain (e.g., careers.icici.bank.in <-> icici.bank.in)
         if official_host:
             official_parts = official_host.split(".")
             suffix = ".".join(official_parts[-3:]) if len(official_parts) >= 3 else official_host
@@ -78,5 +82,4 @@ def classify_source_domain(url: str, official_career_url: str | None = None) -> 
         if domain == approved or domain.endswith(f".{approved}"):
             return True, "reputable_news"
 
-    # Allow other corporate/press domains conservatively as secondary public web sources
     return True, "public_web_secondary"

@@ -161,14 +161,34 @@ export function LeadDetailPanel({
 
                 {(lead.retrieved_date || lead.confidence !== null || lead.missing_evidence.length > 0) && (
                   <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[#F0EFF7] pt-3 text-[11.5px]">
+                    <span
+                      className={`rounded-md px-2 py-0.5 font-medium ring-1 ${
+                        lead.date_verified
+                          ? 'bg-emerald-50 text-emerald-800 ring-emerald-200'
+                          : 'bg-amber-50 text-amber-800 ring-amber-200'
+                      }`}
+                    >
+                      {lead.date_verified ? 'Date verified' : 'Date unverified'}
+                    </span>
+                    <span
+                      className={`rounded-md px-2 py-0.5 font-medium ring-1 ${
+                        lead.classification_eligible
+                          ? 'bg-[#EEF2FF] text-[#4353C6] ring-[#C7D2FE]'
+                          : 'bg-[#F3F4F8] text-[#565A6E] ring-[#E2E4EC]'
+                      }`}
+                    >
+                      {lead.classification_eligible
+                        ? 'Eligible for Phase 4'
+                        : 'Not eligible (needs verified date)'}
+                    </span>
                     {lead.retrieved_date && (
                       <span className="rounded-md bg-[#F7F7FC] px-2 py-0.5 text-[#5D5F75]">
                         Retrieved: {lead.retrieved_date}
                       </span>
                     )}
                     {lead.confidence !== null && (
-                      <span className="rounded-md bg-[#EEF2FF] px-2 py-0.5 font-medium text-[#4353C6] tabular-nums">
-                        Relevance confidence: {Math.round(lead.confidence * 100)}%
+                      <span className="rounded-md bg-[#F4F1FF] px-2 py-0.5 font-medium text-[#5B3FD4] tabular-nums">
+                        Confidence: {Math.round(lead.confidence * 100)}%
                       </span>
                     )}
                     {lead.missing_evidence.map((flag) => (

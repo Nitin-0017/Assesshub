@@ -118,14 +118,20 @@ def test_approved_source_policy_blocks_restricted_domains():
     assert blocked_reddit is False
     assert tier_reddit == "blocked_unapproved_source"
 
+    blocked_sfd, _ = classify_source_domain("https://studyfordreams.in/axis-bank-recruitment-2026")
+    blocked_fja, _ = classify_source_domain("https://freejobalertt.com/axis-bank-recruitment-2026")
+    assert blocked_sfd is False
+    assert blocked_fja is False
+
 
 def test_canonical_url_and_evidence_extraction():
-    u1 = canonicalize_url("https://www.axis.bank.in/careers/?utm_source=linkedin&ref=abc")
+    u1 = canonicalize_url("https://www.axis.bank.in/careers/?utm_source=linkedin&ref=abc#why-axis")
     u2 = canonicalize_url("https://axis.bank.in/careers")
     assert u1 == u2
 
     html = '<html><head><meta property="article:published_time" content="2026-12-19T08:00:00Z"></head></html>'
     assert extract_published_date_from_html(html) == "2026-12-19"
+    assert extract_published_date_from_html('<time datetime="2026-11-04T09:00:00Z">Nov 4</time>') == "2026-11-04"
     assert extract_published_date_from_html("<html><body>No date here</body></html>") is None
 
     quote = extract_verbatim_quote(
@@ -207,6 +213,8 @@ def test_full_mocked_discovery_pipeline_dedupe_and_missing_date(seeded_client, d
     lead = results[0]
     assert lead["intent_label"] == "Needs review"  # provisional until Phase 4
     assert lead["published_date"] is None  # never invented
+    assert lead["date_verified"] is False
+    assert lead["classification_eligible"] is False
     assert "publication_date" in lead["missing_evidence"]
     assert lead["exact_source_url"] == url
 
@@ -222,6 +230,64 @@ def test_full_mocked_discovery_pipeline_dedupe_and_missing_date(seeded_client, d
     )
     assert run2.relevant_signals == 0
     assert run2.duplicates_skipped >= 1
+
+
+def test_llm_error_categories_tracked_in_run(seeded_client, db_session):
+    from app.services.research.relevance_filter import LLMProviderError
+
+    class FailingLLM(BaseRelevanceFilter):
+        provider_name = "failing-llm"
+
+        def __init__(self, category: str):
+            self.category = category
+
+        def is_configured(self) -> bool:
+            return True
+
+        def evaluate(self, **kwargs):
+            raise LLMProviderError(self.category, f"Simulated {self.category}")
+
+    url = "https://www.axis.bank.in/careers/notice"
+    search = FakeSearchProvider(
+        hits_by_query={"Axis Bank": [SearchResult(title="Notice", url=url, snippet="Hiring")]}
+    )
+    fetcher = FakeFetcher(
+        pages={
+            url: FetchedSource(
+                original_url=url,
+                canonical_url=canonicalize_url(url),
+                domain="axis.bank.in",
+                title="Axis Notice",
+                text="Axis Bank hiring notice for branch sales.",
+                published_date="2026-12-20",
+                retrieved_date="2026-12-28",
+                accessible=True,
+            )
+        }
+    )
+
+    run_rl = create_discovery_run(db_session, product_id="P01", note="Rate limit test")
+    execute_discovery_run(
+        db_session,
+        run_rl,
+        account_ids=["A01"],
+        search_provider=search,
+        relevance_filter=FailingLLM("rate_limited"),
+        page_fetcher=fetcher,
+    )
+    assert run_rl.rate_limited_requests == 1
+    assert run_rl.verified_dates_count == 1
+
+    run_perm = create_discovery_run(db_session, product_id="P01", note="Permanent error test")
+    execute_discovery_run(
+        db_session,
+        run_perm,
+        account_ids=["A01"],
+        search_provider=search,
+        relevance_filter=FailingLLM("permanent_error"),
+        page_fetcher=fetcher,
+    )
+    assert run_perm.permanent_provider_errors == 1
 
 
 def test_discovery_partial_failure_and_empty_results(seeded_client, db_session):

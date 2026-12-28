@@ -7,6 +7,7 @@ from app.core.config import settings
 from app.models import Account, DiscoveryRun, Lead, Product
 from app.repositories import create_lead_with_dedupe
 from app.schemas import LeadCreate
+from app.services.dedupe import canonicalize_url
 from app.services.research.base_provider import (
     BaseRelevanceFilter,
     BaseSearchProvider,
@@ -15,7 +16,7 @@ from app.services.research.base_provider import (
 from app.services.research.evidence_extractor import build_extracted_evidence
 from app.services.research.page_fetcher import SafePageFetcher
 from app.services.research.query_builder import build_research_queries
-from app.services.research.relevance_filter import get_relevance_filter
+from app.services.research.relevance_filter import LLMProviderError, get_relevance_filter
 from app.services.research.search_provider import get_search_provider
 from app.services.research.source_policy import classify_source_domain
 
@@ -219,9 +220,28 @@ def execute_discovery_run(
             logs.extend(res["logs"])
             errors.extend(res["errors"])
 
-    # Sequential AI evaluation + DB persistence (SQLAlchemy session stays single-threaded)
+    # Deduplicate candidate canonical URLs across queries within the same run BEFORE calling LLM
+    seen_urls: set[str] = set()
+    unique_candidates = []
     for account, evidence in all_candidates:
+        url_key = f"{account['account_id']}|{canonicalize_url(evidence.original_url)}"
+        if url_key in seen_urls:
+            run.duplicates_skipped += 1
+            _append_log(
+                logs,
+                "info",
+                f"In-run duplicate URL skipped: {evidence.source_domain}",
+                account["account_id"],
+            )
+            continue
+        seen_urls.add(url_key)
+        unique_candidates.append((account, evidence))
+
+    # Sequential AI evaluation + DB persistence (SQLAlchemy session stays single-threaded)
+    for account, evidence in unique_candidates:
         run.signals_found += 1
+        if evidence.published_date:
+            run.verified_dates_count += 1
         try:
             assessment = llm.evaluate(
                 product_name=product_name_val,
@@ -229,6 +249,16 @@ def execute_discovery_run(
                 evidence=evidence,
                 default_buyer_role=account["target_role"],
             )
+        except LLMProviderError as exc:
+            if exc.category == "rate_limited":
+                run.rate_limited_requests += 1
+            elif exc.category == "permanent_error":
+                run.permanent_provider_errors += 1
+            err = f"{account['company_name']}: {exc.category} ({exc})"
+            errors.append(err)
+            run.rejected_signals += 1
+            _append_log(logs, "warning", err, account["account_id"])
+            continue
         except Exception as exc:
             err = f"{account['company_name']}: AI relevance check failed ({type(exc).__name__})"
             errors.append(err)
@@ -246,8 +276,12 @@ def execute_discovery_run(
             )
             continue
 
+        date_verified = bool(evidence.published_date and evidence.published_date.strip())
+        # Signals without verified publication dates must NOT be considered eligible automatically
+        classification_eligible = bool(date_verified and evidence.original_url)
+
         missing = list(assessment.missing_evidence)
-        if not evidence.published_date and "publication_date" not in missing:
+        if not date_verified and "publication_date" not in missing:
             missing.append("publication_date")
 
         lead_payload = LeadCreate(
@@ -255,7 +289,7 @@ def execute_discovery_run(
             company_name=account["company_name"],
             product_id=product_id_val,
             event_summary=assessment.event_summary,
-            published_date=evidence.published_date,
+            published_date=evidence.published_date if date_verified else None,
             exact_source_url=evidence.original_url,
             intent_label="Needs review",  # Provisional — Phase 4 handles Hot/Warm/Low
             reason=assessment.relevance_reason,
@@ -277,10 +311,12 @@ def execute_discovery_run(
             )
             continue
 
-        # Attach Phase 3 provenance fields to newly persisted lead
+        # Attach Phase 3 / 3.6 provenance & eligibility fields to newly persisted lead
         lead_row: Lead | None = db.get(Lead, lead.id)
         if lead_row is not None:
             lead_row.discovery_run_id = run.id
+            lead_row.date_verified = date_verified
+            lead_row.classification_eligible = classification_eligible
             lead_row.source_title = evidence.source_title
             lead_row.source_domain = evidence.source_domain
             lead_row.canonical_url = evidence.canonical_url
@@ -290,10 +326,13 @@ def execute_discovery_run(
             db.commit()
 
         run.relevant_signals += 1
+        if classification_eligible:
+            run.classification_eligible_count += 1
         _append_log(
             logs,
             "info",
-            f"Saved lead {lead.lead_id} from {evidence.source_domain}",
+            f"Saved lead {lead.lead_id} from {evidence.source_domain} "
+            f"(date_verified={date_verified}, eligible={classification_eligible})",
             account["account_id"],
         )
 

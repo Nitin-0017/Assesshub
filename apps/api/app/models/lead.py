@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from sqlalchemy import DateTime, Float, ForeignKey, Index, Integer, String, Text
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 from app.core.database import Base
 
@@ -33,6 +33,8 @@ class Lead(Base):
     )
     event_summary: Mapped[str] = mapped_column(Text, nullable=False)
     published_date: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    date_verified: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    classification_eligible: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     source_title: Mapped[str | None] = mapped_column(String(400), nullable=True)
     source_domain: Mapped[str | None] = mapped_column(String(200), nullable=True)
     exact_source_url: Mapped[str | None] = mapped_column(String(1000), nullable=True)

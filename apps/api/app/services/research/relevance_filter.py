@@ -1,4 +1,5 @@
 import json
+import random
 import time
 import httpx
 from pydantic import ValidationError
@@ -31,6 +32,15 @@ Strict rules:
 }"""
 
 
+class LLMProviderError(RuntimeError):
+    """Sanitized provider error carrying a safe category for observability."""
+
+    def __init__(self, category: str, message: str, status_code: int | None = None) -> None:
+        super().__init__(message)
+        self.category = category  # rate_limited | permanent_error | transient_error | invalid_output
+        self.status_code = status_code
+
+
 def _build_user_prompt(
     *,
     product_name: str,
@@ -54,9 +64,21 @@ def _build_user_prompt(
     )
 
 
+def _parse_retry_after(header_value: str | None) -> float | None:
+    if not header_value:
+        return None
+    try:
+        seconds = float(header_value.strip())
+        return max(0.0, min(seconds, 30.0))
+    except ValueError:
+        return None
+
+
 class OpenAIRelevanceFilter(BaseRelevanceFilter):
     provider_name = "openai"
     _DEFAULT_ENDPOINT = "https://api.openai.com/v1/chat/completions"
+    _PERMANENT_STATUSES = {400, 401, 403, 404}
+    _TRANSIENT_STATUSES = {500, 502, 503, 504}
 
     def __init__(
         self,
@@ -66,6 +88,8 @@ class OpenAIRelevanceFilter(BaseRelevanceFilter):
         endpoint: str | None = None,
         provider_name: str = "openai",
         timeout_seconds: float | None = None,
+        max_retries: int | None = None,
+        pacing_seconds: float | None = None,
     ) -> None:
         self.provider_name = provider_name
         self._api_key = (
@@ -74,9 +98,19 @@ class OpenAIRelevanceFilter(BaseRelevanceFilter):
         self._model = (model or settings.effective_llm_model).strip()
         self._endpoint = endpoint or self._DEFAULT_ENDPOINT
         self._timeout = timeout_seconds or settings.research_timeout_seconds
+        self._max_retries = max_retries if max_retries is not None else settings.research_max_retries
+        self._pacing = pacing_seconds if pacing_seconds is not None else settings.llm_pacing_seconds
+        self._last_call_at = 0.0
 
     def is_configured(self) -> bool:
         return bool(self._api_key)
+
+    def _pace(self) -> None:
+        if self._pacing <= 0:
+            return
+        elapsed = time.monotonic() - self._last_call_at
+        if elapsed < self._pacing:
+            time.sleep(self._pacing - elapsed)
 
     def evaluate(
         self,
@@ -88,7 +122,7 @@ class OpenAIRelevanceFilter(BaseRelevanceFilter):
     ) -> RelevanceAssessment:
         if not self.is_configured():
             raise ProviderConfigError(
-                "LLM_API_KEY is not configured. Set LLM_PROVIDER, LLM_API_KEY, and LLM_MODEL in .env."
+                "GROQ_API_KEY / LLM_API_KEY is not configured. Set it in .env."
             )
 
         body = {
@@ -110,33 +144,80 @@ class OpenAIRelevanceFilter(BaseRelevanceFilter):
         }
         headers = {"Authorization": f"Bearer {self._api_key}"}
 
-        last_exc: Exception | None = None
+        content: str | None = None
+        last_error: LLMProviderError | None = None
+
         with httpx.Client(timeout=self._timeout) as client:
-            for attempt in range(settings.research_max_retries + 1):
+            for attempt in range(self._max_retries + 1):
+                self._pace()
                 try:
                     resp = client.post(self._endpoint, json=body, headers=headers)
-                    if resp.status_code == 429 and attempt < settings.research_max_retries:
-                        time.sleep(1.5 * (attempt + 1))
-                        continue
+                    self._last_call_at = time.monotonic()
+
+                    # Permanent client errors: never retry (invalid key, bad model, forbidden)
+                    if resp.status_code in self._PERMANENT_STATUSES:
+                        raise LLMProviderError(
+                            category="permanent_error",
+                            message=f"{self.provider_name} permanent error (HTTP {resp.status_code})",
+                            status_code=resp.status_code,
+                        )
+
+                    # Rate limited: respect Retry-After + bounded exponential backoff with jitter
+                    if resp.status_code == 429:
+                        last_error = LLMProviderError(
+                            category="rate_limited",
+                            message=f"{self.provider_name} rate limited (HTTP 429)",
+                            status_code=429,
+                        )
+                        if attempt < self._max_retries:
+                            retry_after = _parse_retry_after(resp.headers.get("Retry-After"))
+                            delay = retry_after if retry_after is not None else min(
+                                12.0, (1.5 ** (attempt + 1)) + random.uniform(0.15, 0.65)
+                            )
+                            time.sleep(delay)
+                            continue
+                        raise last_error
+
+                    # Transient 5xx errors: bounded exponential backoff with jitter
+                    if resp.status_code in self._TRANSIENT_STATUSES:
+                        last_error = LLMProviderError(
+                            category="transient_error",
+                            message=f"{self.provider_name} transient error (HTTP {resp.status_code})",
+                            status_code=resp.status_code,
+                        )
+                        if attempt < self._max_retries:
+                            delay = min(10.0, (1.5 ** (attempt + 1)) + random.uniform(0.1, 0.5))
+                            time.sleep(delay)
+                            continue
+                        raise last_error
+
                     resp.raise_for_status()
                     content = resp.json()["choices"][0]["message"]["content"]
                     break
-                except Exception as exc:
-                    last_exc = exc
-                    if attempt < settings.research_max_retries:
-                        time.sleep(1.0 * (attempt + 1))
-                        continue
+                except LLMProviderError:
                     raise
-            else:
-                raise RuntimeError(
-                    f"LLM request failed after retries: {type(last_exc).__name__}"
-                )
+                except httpx.HTTPError as exc:
+                    self._last_call_at = time.monotonic()
+                    last_error = LLMProviderError(
+                        category="transient_error",
+                        message=f"{self.provider_name} network error ({type(exc).__name__})",
+                    )
+                    if attempt < self._max_retries:
+                        time.sleep(min(8.0, (1.3 ** (attempt + 1)) + random.uniform(0.1, 0.4)))
+                        continue
+                    raise last_error from exc
+
+        if content is None:
+            raise last_error or LLMProviderError("transient_error", "Empty LLM response")
 
         try:
             parsed = json.loads(content)
             return RelevanceAssessment.model_validate(parsed)
         except (json.JSONDecodeError, ValidationError, KeyError, IndexError) as exc:
-            raise ValueError(f"LLM returned invalid structured relevance output: {exc}") from exc
+            raise LLMProviderError(
+                category="invalid_output",
+                message=f"{self.provider_name} returned invalid structured output",
+            ) from exc
 
 
 def get_relevance_filter() -> BaseRelevanceFilter:
@@ -147,6 +228,6 @@ def get_relevance_filter() -> BaseRelevanceFilter:
         return OpenAIRelevanceFilter(
             provider_name="groq",
             endpoint="https://api.groq.com/openai/v1/chat/completions",
-            model=settings.llm_model or "openai/gpt-oss-20b",
+            model=settings.effective_llm_model,
         )
     raise ProviderConfigError(f"Unsupported LLM_PROVIDER: {provider}")

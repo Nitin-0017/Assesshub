@@ -40,6 +40,8 @@ export interface ApiLead {
   product_id: string | null
   event_summary: string
   published_date: string | null
+  date_verified: boolean
+  classification_eligible: boolean
   source_title: string | null
   source_domain: string | null
   exact_source_url: string | null
@@ -69,10 +71,14 @@ export interface ApiDiscoveryRun {
   queries_executed: number
   sources_found: number
   sources_verified: number
+  verified_dates_count: number
   signals_found: number
   relevant_signals: number
+  classification_eligible_count: number
   duplicates_skipped: number
   rejected_signals: number
+  rate_limited_requests: number
+  permanent_provider_errors: number
   errors: string[]
   note: string | null
 }

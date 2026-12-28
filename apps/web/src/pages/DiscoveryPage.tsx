@@ -239,14 +239,16 @@ export function DiscoveryPage() {
             </div>
           </div>
 
-          <div className="grid w-full flex-1 grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          <div className="grid w-full flex-1 grid-cols-2 gap-3 sm:grid-cols-4">
             {[
-              { label: 'Companies', value: latestRun?.companies_processed ?? 0 },
-              { label: 'Queries', value: latestRun?.queries_executed ?? 0 },
-              { label: 'Verified', value: latestRun?.sources_verified ?? 0 },
+              { label: 'Discovered', value: latestRun?.sources_found ?? 0 },
+              { label: 'Fetched', value: latestRun?.sources_verified ?? 0 },
+              { label: 'Verified dates', value: latestRun?.verified_dates_count ?? 0 },
               { label: 'Relevant', value: latestRun?.relevant_signals ?? 0 },
+              { label: 'Eligible', value: latestRun?.classification_eligible_count ?? 0 },
               { label: 'Duplicates', value: latestRun?.duplicates_skipped ?? 0 },
-              { label: 'Rejected', value: latestRun?.rejected_signals ?? 0 },
+              { label: 'Rate-limited', value: latestRun?.rate_limited_requests ?? 0 },
+              { label: 'Perm errors', value: latestRun?.permanent_provider_errors ?? 0 },
             ].map((stat) => (
               <div
                 key={stat.label}

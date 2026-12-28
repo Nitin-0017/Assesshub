@@ -3,7 +3,19 @@ import re
 from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
 
-_TRACKING_PARAMS = {"utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "ref", "fbclid", "gclid"}
+_TRACKING_PARAMS = {
+    "utm_source",
+    "utm_medium",
+    "utm_campaign",
+    "utm_term",
+    "utm_content",
+    "ref",
+    "fbclid",
+    "gclid",
+    "igshid",
+    "mc_cid",
+    "mc_eid",
+}
 
 
 def normalize_text(value: str | None) -> str:
@@ -15,7 +27,11 @@ def normalize_text(value: str | None) -> str:
 
 
 def canonicalize_url(raw_url: str | None) -> str:
-    """Normalize URL scheme, host, trailing slash, and strip common tracking query params."""
+    """
+    Normalize URL scheme, host, path slashes, trailing slash, fragment,
+    and strip common tracking query parameters.
+    Preserves distinct non-tracking query parameters.
+    """
     if not raw_url:
         return ""
     trimmed = raw_url.strip()
@@ -37,6 +53,7 @@ def canonicalize_url(raw_url: str | None) -> str:
     ]
     query_pairs.sort()
     query = urlencode(query_pairs)
+    # Fragment is stripped so `#why-axis-bank` and the base page normalize identically
     return urlunparse((parsed.scheme.lower(), host, path, "", query, ""))
 
 
@@ -50,9 +67,6 @@ def compute_event_fingerprint(
     - Normalized company name
     - Canonical source URL (when available)
     - Normalized event identifier or summary
-
-    Note: This provides deterministic duplicate detection only; semantic
-    deduplication across differently worded reposts is deferred to Phase 3.
     """
     parts = [
         normalize_text(company_name),
