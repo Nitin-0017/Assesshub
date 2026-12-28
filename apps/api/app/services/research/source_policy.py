@@ -14,13 +14,23 @@ BLOCKED_DOMAIN_PATTERNS = (
     "x.com",
     "tiktok.com",
     "pinterest.com",
-    # Low-quality job-alert aggregators observed during live validation
+    # Low-quality job-alert aggregators & third-party job boards
     "studyfordreams.",
     "freejobalert",
     "sarkariresult",
     "jobriya.",
     "indgovtjobs.",
     "fresherslive.",
+    "freshersworld.",
+    "jobsforcommerce.",
+    "jobbuzz.",
+    "naukri.com",
+    "timesjobs.com",
+    "indeed.com",
+    "shine.com",
+    "foundit.in",
+    "apna.co",
+    "workindia.in",
 )
 
 # Reputable business news & public tender portals aligned with Signal Rules

@@ -14,7 +14,7 @@ from pathlib import Path
 from openpyxl import load_workbook
 from sqlalchemy import select
 from sqlalchemy.orm import Session
-from app.core.config import settings
+from app.core.config import ROOT_DIR, settings
 from app.core.database import SessionLocal
 from app.models import Account, Product, TestSignal
 
@@ -34,6 +34,10 @@ def _parse_int_or_none(value: object) -> int | None:
 
 def seed_workbook(db: Session, workbook_path: str | Path | None = None) -> dict[str, int]:
     path = Path(workbook_path or settings.workbook_path)
+    if not path.is_absolute() and not path.exists():
+        candidate = ROOT_DIR / path
+        if candidate.exists():
+            path = candidate
     if not path.exists():
         raise FileNotFoundError(f"Starter workbook not found at: {path}")
 

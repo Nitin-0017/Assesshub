@@ -64,6 +64,23 @@ def _build_user_prompt(
     )
 
 
+def _extract_json_object(raw_content: str) -> str:
+    """Safely strip optional markdown code fences around a JSON object."""
+    text = (raw_content or "").strip()
+    if text.startswith("```"):
+        lines = text.splitlines()
+        if lines and lines[0].startswith("```"):
+            lines = lines[1:]
+        if lines and lines[-1].strip() == "```":
+            lines = lines[:-1]
+        text = "\n".join(lines).strip()
+    start = text.find("{")
+    end = text.rfind("}")
+    if start >= 0 and end > start:
+        return text[start : end + 1]
+    return text
+
+
 def _parse_retry_after(header_value: str | None) -> float | None:
     if not header_value:
         return None
@@ -193,7 +210,18 @@ class OpenAIRelevanceFilter(BaseRelevanceFilter):
 
                     resp.raise_for_status()
                     content = resp.json()["choices"][0]["message"]["content"]
-                    break
+                    try:
+                        parsed = json.loads(_extract_json_object(content))
+                        return RelevanceAssessment.model_validate(parsed)
+                    except (json.JSONDecodeError, ValidationError, KeyError, IndexError) as exc:
+                        last_error = LLMProviderError(
+                            category="invalid_output",
+                            message=f"{self.provider_name} returned invalid structured output",
+                        )
+                        if attempt < self._max_retries:
+                            time.sleep(0.6)
+                            continue
+                        raise last_error from exc
                 except LLMProviderError:
                     raise
                 except httpx.HTTPError as exc:
@@ -207,17 +235,7 @@ class OpenAIRelevanceFilter(BaseRelevanceFilter):
                         continue
                     raise last_error from exc
 
-        if content is None:
-            raise last_error or LLMProviderError("transient_error", "Empty LLM response")
-
-        try:
-            parsed = json.loads(content)
-            return RelevanceAssessment.model_validate(parsed)
-        except (json.JSONDecodeError, ValidationError, KeyError, IndexError) as exc:
-            raise LLMProviderError(
-                category="invalid_output",
-                message=f"{self.provider_name} returned invalid structured output",
-            ) from exc
+        raise last_error or LLMProviderError("transient_error", "Empty LLM response")
 
 
 def get_relevance_filter() -> BaseRelevanceFilter:
