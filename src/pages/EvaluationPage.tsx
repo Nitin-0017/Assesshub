@@ -132,7 +132,13 @@ export function EvaluationPage() {
                   </td>
 
                   <td className="px-3 py-3.5 align-top">
-                    <IntentBadge intent={sig.expectedIntent} compact />
+                    {sig.expectedIntent === 'Duplicate' ? (
+                      <span className="inline-flex items-center rounded-full border border-[#D8D7E8] bg-[#F3F4F8] px-2.5 py-0.5 text-[11px] font-medium text-[#565A6E]">
+                        Duplicate
+                      </span>
+                    ) : (
+                      <IntentBadge intent={sig.expectedIntent} compact />
+                    )}
                   </td>
 
                   <td className="px-3 py-3.5 align-top">

@@ -39,7 +39,9 @@ const AppContext = createContext<AppContextValue | null>(null)
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [companies, setCompaniesState] = useState<TargetCompany[]>(SAMPLE_TARGET_COMPANIES)
-  const [uploadedFileName, setUploadedFileName] = useState<string>('Sample_Bank_Targets.xlsx (preview)')
+  const [uploadedFileName, setUploadedFileName] = useState<string>(
+    'AssessHub_Project_1_Starter_Data_Pack.xlsx',
+  )
   const [useCaseId, setUseCaseId] = useState<string>(ASSESSHUB_USE_CASES[0].id)
   const [leads, setLeads] = useState<LeadRecord[]>(SAMPLE_PREVIEW_LEADS)
   const [evalSignals] = useState<SyntheticEvalSignal[]>(SYNTHETIC_EVAL_SIGNALS)
@@ -148,7 +150,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const resetSampleData = useCallback(() => {
     setCompaniesState(SAMPLE_TARGET_COMPANIES)
-    setUploadedFileName('Sample_Bank_Targets.xlsx (preview)')
+    setUploadedFileName('AssessHub_Project_1_Starter_Data_Pack.xlsx')
     setLeads(SAMPLE_PREVIEW_LEADS)
     setSimulationRuns(0)
     setLastSimulationAt(null)

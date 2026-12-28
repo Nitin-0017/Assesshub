@@ -55,7 +55,7 @@ export interface SyntheticEvalSignal {
   signalExcerpt: string
   sourceType: string
   hasEvidenceDate: boolean
-  expectedIntent: IntentLevel
+  expectedIntent: IntentLevel | 'Duplicate'
   expectedRelevant: boolean
   predictedIntent: IntentLevel | null
   criteriaNote: string
