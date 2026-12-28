@@ -105,21 +105,40 @@ def execute_discovery_run(
         stmt = stmt.where(Account.account_id.in_(account_ids))
     accounts = list(db.scalars(stmt).all())
 
+    # Snapshot plain values BEFORE committing or crossing thread boundaries
+    product_id_val = product.product_id
+    product_name_val = product.product_name
+    product_desc_val = product.description
+    account_snapshots = [
+        {
+            "account_id": a.account_id,
+            "company_name": a.company_name,
+            "target_role": a.target_role,
+            "research_angles": a.research_angles,
+            "official_career_url": a.official_career_url,
+        }
+        for a in accounts
+    ]
+
     run.status = "running"
-    run.account_ids_json = json.dumps([a.account_id for a in accounts])
-    _append_log(logs, "info", f"Starting research for {len(accounts)} account(s) on {product.product_id}.")
+    run.account_ids_json = json.dumps([a["account_id"] for a in account_snapshots])
+    _append_log(
+        logs,
+        "info",
+        f"Starting research for {len(account_snapshots)} account(s) on {product_id_val}.",
+    )
     db.commit()
 
-    def _research_account(account: Account) -> dict:
+    def _research_account(account: dict) -> dict:
         acc_logs: list[dict] = []
         acc_errors: list[str] = []
         queries = build_research_queries(
-            company_name=account.company_name,
-            target_role=account.target_role,
-            research_angles=account.research_angles,
-            product_id=product.product_id,
-            product_name=product.product_name,
-            official_career_url=account.official_career_url,
+            company_name=account["company_name"],
+            target_role=account["target_role"],
+            research_angles=account["research_angles"],
+            product_id=product_id_val,
+            product_name=product_name_val,
+            official_career_url=account["official_career_url"],
         )
         candidates = []
         queries_run = 0
@@ -132,21 +151,21 @@ def execute_discovery_run(
             try:
                 hits = search.search(query, max_results=limit)
             except Exception as exc:
-                err = f"{account.company_name}: search error ({type(exc).__name__})"
+                err = f"{account['company_name']}: search error ({type(exc).__name__})"
                 acc_errors.append(err)
-                _append_log(acc_logs, "warning", err, account.account_id)
+                _append_log(acc_logs, "warning", err, account["account_id"])
                 continue
 
             sources_found += len(hits)
             for hit in hits:
-                allowed, tier = classify_source_domain(hit.url, account.official_career_url)
+                allowed, tier = classify_source_domain(hit.url, account["official_career_url"])
                 if not allowed:
                     rejected += 1
                     _append_log(
                         acc_logs,
                         "info",
                         f"Rejected unapproved source ({tier}): {hit.domain or hit.url}",
-                        account.account_id,
+                        account["account_id"],
                     )
                     continue
 
@@ -161,13 +180,13 @@ def execute_discovery_run(
                         acc_logs,
                         "info",
                         f"Skipped inaccessible source: {hit.url} ({fetched.error})",
-                        account.account_id,
+                        account["account_id"],
                     )
                     continue
 
                 sources_verified += 1
                 evidence = build_extracted_evidence(
-                    company_name=account.company_name,
+                    company_name=account["company_name"],
                     fetched=fetched,
                     source_tier=tier,
                     fallback_snippet=hit.snippet,
@@ -188,7 +207,7 @@ def execute_discovery_run(
     # Bounded concurrency for search + page fetching
     all_candidates = []
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        futures = [pool.submit(_research_account, acc) for acc in accounts]
+        futures = [pool.submit(_research_account, acc) for acc in account_snapshots]
         for future in as_completed(futures):
             res = future.result()
             run.companies_processed += 1
@@ -205,16 +224,16 @@ def execute_discovery_run(
         run.signals_found += 1
         try:
             assessment = llm.evaluate(
-                product_name=product.product_name,
-                product_description=product.description,
+                product_name=product_name_val,
+                product_description=product_desc_val,
                 evidence=evidence,
-                default_buyer_role=account.target_role,
+                default_buyer_role=account["target_role"],
             )
         except Exception as exc:
-            err = f"{account.company_name}: AI relevance check failed ({type(exc).__name__})"
+            err = f"{account['company_name']}: AI relevance check failed ({type(exc).__name__})"
             errors.append(err)
             run.rejected_signals += 1
-            _append_log(logs, "warning", err, account.account_id)
+            _append_log(logs, "warning", err, account["account_id"])
             continue
 
         if not assessment.is_relevant:
@@ -223,7 +242,7 @@ def execute_discovery_run(
                 logs,
                 "info",
                 f"Rejected irrelevant signal from {evidence.source_domain}",
-                account.account_id,
+                account["account_id"],
             )
             continue
 
@@ -232,15 +251,15 @@ def execute_discovery_run(
             missing.append("publication_date")
 
         lead_payload = LeadCreate(
-            account_id=account.account_id,
-            company_name=account.company_name,
-            product_id=product.product_id,
+            account_id=account["account_id"],
+            company_name=account["company_name"],
+            product_id=product_id_val,
             event_summary=assessment.event_summary,
             published_date=evidence.published_date,
             exact_source_url=evidence.original_url,
             intent_label="Needs review",  # Provisional — Phase 4 handles Hot/Warm/Low
             reason=assessment.relevance_reason,
-            buyer_role=assessment.suggested_buyer_role or account.target_role,
+            buyer_role=assessment.suggested_buyer_role or account["target_role"],
             verified_contact=None,
             outreach_draft=None,
             status="New",
@@ -254,7 +273,7 @@ def execute_discovery_run(
                 logs,
                 "info",
                 f"Duplicate skipped (matched {lead.lead_id})",
-                account.account_id,
+                account["account_id"],
             )
             continue
 
@@ -275,7 +294,7 @@ def execute_discovery_run(
             logs,
             "info",
             f"Saved lead {lead.lead_id} from {evidence.source_domain}",
-            account.account_id,
+            account["account_id"],
         )
 
     run.completed_at = datetime.now(timezone.utc)

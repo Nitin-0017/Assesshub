@@ -141,7 +141,12 @@ def test_deterministic_duplicate_prevention(seeded_client):
     assert seeded_client.get("/api/leads").json()["total"] == 1
 
 
-def test_discovery_run_fails_honestly_without_credentials(seeded_client):
+def test_discovery_run_fails_honestly_without_credentials(seeded_client, monkeypatch):
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "search_api_key", "")
+    monkeypatch.setattr(settings, "llm_api_key", "")
+
     res = seeded_client.post(
         "/api/discovery/runs",
         json={"product_id": "P01", "note": "Verify missing credential error"},

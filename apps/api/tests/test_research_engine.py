@@ -144,7 +144,12 @@ def test_relevance_assessment_pydantic_validation():
         )
 
 
-def test_provider_status_endpoint_never_leaks_secrets(seeded_client):
+def test_provider_status_endpoint_never_leaks_secrets(seeded_client, monkeypatch):
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "search_api_key", "")
+    monkeypatch.setattr(settings, "llm_api_key", "")
+
     res = seeded_client.get("/api/discovery/providers/status")
     assert res.status_code == 200
     body = res.json()

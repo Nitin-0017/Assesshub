@@ -55,17 +55,21 @@ def _build_user_prompt(
 
 class OpenAIRelevanceFilter(BaseRelevanceFilter):
     provider_name = "openai"
-    _ENDPOINT = "https://api.openai.com/v1/chat/completions"
+    _DEFAULT_ENDPOINT = "https://api.openai.com/v1/chat/completions"
 
     def __init__(
         self,
         *,
         api_key: str | None = None,
         model: str | None = None,
+        endpoint: str | None = None,
+        provider_name: str = "openai",
         timeout_seconds: float | None = None,
     ) -> None:
+        self.provider_name = provider_name
         self._api_key = (api_key if api_key is not None else settings.llm_api_key).strip()
         self._model = (model or settings.llm_model or "gpt-4o-mini").strip()
+        self._endpoint = endpoint or self._DEFAULT_ENDPOINT
         self._timeout = timeout_seconds or settings.research_timeout_seconds
 
     def is_configured(self) -> bool:
@@ -104,7 +108,7 @@ class OpenAIRelevanceFilter(BaseRelevanceFilter):
         headers = {"Authorization": f"Bearer {self._api_key}"}
 
         with httpx.Client(timeout=self._timeout) as client:
-            resp = client.post(self._ENDPOINT, json=body, headers=headers)
+            resp = client.post(self._endpoint, json=body, headers=headers)
             resp.raise_for_status()
             content = resp.json()["choices"][0]["message"]["content"]
 
@@ -118,5 +122,11 @@ class OpenAIRelevanceFilter(BaseRelevanceFilter):
 def get_relevance_filter() -> BaseRelevanceFilter:
     provider = settings.llm_provider.strip().lower()
     if provider == "openai":
-        return OpenAIRelevanceFilter()
+        return OpenAIRelevanceFilter(provider_name="openai")
+    if provider == "groq":
+        return OpenAIRelevanceFilter(
+            provider_name="groq",
+            endpoint="https://api.groq.com/openai/v1/chat/completions",
+            model=settings.llm_model or "openai/gpt-oss-20b",
+        )
     raise ProviderConfigError(f"Unsupported LLM_PROVIDER: {provider}")
