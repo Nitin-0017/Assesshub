@@ -13,7 +13,7 @@ import { NavLink, useLocation } from 'react-router-dom'
 import { Logo } from '../ui/Logo'
 import { useApp } from '../../context/AppContext'
 
-export const NAV_ITEMS = [
+const NAV_ITEMS = [
   { path: '/', label: 'Overview', icon: LayoutGrid },
   { path: '/discovery', label: 'Discovery', icon: Compass },
   { path: '/leads', label: 'Leads', icon: Users },

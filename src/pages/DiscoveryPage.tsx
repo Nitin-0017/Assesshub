@@ -59,49 +59,97 @@ export function DiscoveryPage() {
     try {
       const data = await file.arrayBuffer()
       const workbook = XLSX.read(data, { type: 'array' })
-      const firstSheet = workbook.SheetNames[0]
-      const sheet = workbook.Sheets[firstSheet]
-      const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: '' })
+      // Prefer a Targets/Accounts/Companies worksheet if present (e.g., AssessHub starter pack)
+      const preferredSheetName =
+        workbook.SheetNames.find((name) =>
+          ['target', 'account', 'compan'].some((kw) => name.toLowerCase().includes(kw)),
+        ) ?? workbook.SheetNames[0]
+      const sheet = workbook.Sheets[preferredSheetName]
+      const matrix = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, defval: '' })
 
-      if (!rows.length) {
+      if (!matrix.length) {
         pushToast({
           title: 'Empty spreadsheet',
-          description: 'No rows were found in the first sheet.',
+          description: `No rows were found in "${preferredSheetName}".`,
           tone: 'warning',
         })
         return
       }
 
+      // Auto-detect header row within the first 10 rows (starter pack uses row 5)
+      const headerRowIdx = matrix.findIndex(
+        (row, idx) =>
+          idx < 10 &&
+          Array.isArray(row) &&
+          row.some((cell) => {
+            const label = String(cell ?? '').trim().toLowerCase()
+            return (
+              label === 'company' ||
+              label === 'company name' ||
+              label === 'account' ||
+              label === 'organization' ||
+              label === 'organisation'
+            )
+          }),
+      )
+
+      const resolvedHeaderIdx = headerRowIdx >= 0 ? headerRowIdx : 0
+      const headerCells = (matrix[resolvedHeaderIdx] ?? []).map((c) => String(c ?? '').trim())
+
+      const findCol = (patterns: string[]) =>
+        headerCells.findIndex((h) => patterns.some((p) => h.toLowerCase().includes(p)))
+
+      const nameCol = findCol(['company', 'account name', 'organisation', 'organization', 'name'])
+      const idCol = findCol(['account id', 'id'])
+      const sectorCol = findCol(['sector', 'industry'])
+      const roleCol = findCol(['target role', 'buyer role', 'role', 'size', 'employee'])
+      const anglesCol = findCol(['research angle', 'notes', 'angle'])
+      const urlCol = findCol(['career source', 'official career', 'website', 'domain', 'url'])
+      const regionCol = findCol(['region', 'country', 'city', 'location'])
+
       const parsed: TargetCompany[] = []
-      rows.forEach((row, index) => {
-        const keys = Object.keys(row)
-        const findVal = (patterns: string[]) => {
-          const matchKey = keys.find((k) =>
-            patterns.some((p) => k.toLowerCase().includes(p)),
-          )
-          return matchKey ? String(row[matchKey] ?? '').trim() : ''
+      for (let r = resolvedHeaderIdx + 1; r < matrix.length && parsed.length < 50; r += 1) {
+        const row = matrix[r]
+        if (!Array.isArray(row)) continue
+
+        const cellAt = (col: number) => (col >= 0 ? String(row[col] ?? '').trim() : '')
+        const name = nameCol >= 0 ? cellAt(nameCol) : cellAt(0)
+        if (!name) continue
+
+        const rawUrl = cellAt(urlCol)
+        let domain = 'pending-lookup'
+        let officialCareerUrl: string | undefined
+        if (rawUrl) {
+          if (/^https?:\/\//i.test(rawUrl)) {
+            officialCareerUrl = rawUrl
+            try {
+              domain = new URL(rawUrl).hostname.replace(/^www\./i, '')
+            } catch {
+              domain = rawUrl
+            }
+          } else {
+            domain = rawUrl
+          }
         }
 
-        const name =
-          findVal(['company', 'account', 'organisation', 'organization', 'name']) ||
-          String(row[keys[0]] ?? '').trim()
-        if (!name || parsed.length >= 50) return
-
         parsed.push({
-          id: `upload-${index}-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
+          id: `upload-${r}-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
+          accountId: cellAt(idCol) || undefined,
           name,
-          sector: findVal(['sector', 'industry']) || 'Uploaded account',
-          domain: findVal(['domain', 'website', 'url']) || 'pending-lookup',
-          region: findVal(['region', 'country', 'city', 'location']) || 'Unspecified',
-          sizeBand: findVal(['size', 'employee', 'headcount']) || 'Unspecified',
+          sector: cellAt(sectorCol) || 'Uploaded account',
+          domain,
+          officialCareerUrl,
+          region: cellAt(regionCol) || 'India',
+          sizeBand: cellAt(roleCol) || 'TA Head / HR',
+          researchAngles: cellAt(anglesCol) || undefined,
           source: 'uploaded',
         })
-      })
+      }
 
       if (!parsed.length) {
         pushToast({
           title: 'Could not read company names',
-          description: 'Include a column named Company or Account in sheet 1.',
+          description: `Include a Company column in "${preferredSheetName}".`,
           tone: 'warning',
         })
         return
@@ -112,7 +160,7 @@ export function DiscoveryPage() {
       setProcessedIndex(0)
       pushToast({
         title: `Imported ${parsed.length} target accounts`,
-        description: `Loaded locally from ${file.name}.`,
+        description: `Parsed from "${preferredSheetName}" (row ${resolvedHeaderIdx + 1} headers).`,
         tone: 'success',
       })
     } catch {

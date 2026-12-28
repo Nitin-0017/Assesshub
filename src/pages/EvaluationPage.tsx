@@ -54,7 +54,8 @@ export function EvaluationPage() {
             Qualification benchmark
           </h1>
           <p className="mt-1 text-[14.5px] text-[#74768C]">
-            10 synthetic test signals reserved to evaluate Phase 2 AI classification accuracy.
+            12 synthetic test fixtures (T01–T12) from the starter pack reserved for Phase 2 AI
+            classification accuracy.
           </p>
         </div>
 
@@ -97,7 +98,7 @@ export function EvaluationPage() {
           </span>
         </div>
         <span className="hidden rounded-full bg-[#F3F4F8] px-2.5 py-0.5 text-[11.5px] font-medium text-[#565A6E] sm:inline">
-          0 / 10 scored
+          0 / {evalSignals.length} scored
         </span>
       </div>
 

@@ -1,5 +1,10 @@
 import { useEffect, useState } from 'react'
 
+function getPrefersReducedMotion() {
+  if (typeof window === 'undefined') return false
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches
+}
+
 export function NumberTicker({
   value,
   duration = 650,
@@ -9,15 +14,12 @@ export function NumberTicker({
   duration?: number
   suffix?: string
 }) {
-  const [display, setDisplay] = useState(0)
+  const [display, setDisplay] = useState(() =>
+    getPrefersReducedMotion() || value === 0 ? value : 0,
+  )
 
   useEffect(() => {
-    const prefersReduced =
-      typeof window !== 'undefined' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches
-
-    if (prefersReduced || value === 0) {
-      setDisplay(value)
+    if (getPrefersReducedMotion() || value === 0) {
       return
     }
 
@@ -27,7 +29,6 @@ export function NumberTicker({
     const tick = (now: number) => {
       const elapsed = now - start
       const progress = Math.min(elapsed / duration, 1)
-      // Ease out cubic
       const eased = 1 - Math.pow(1 - progress, 3)
       setDisplay(Math.round(eased * value))
       if (progress < 1) {
@@ -39,9 +40,11 @@ export function NumberTicker({
     return () => cancelAnimationFrame(rafId)
   }, [value, duration])
 
+  const shownValue = getPrefersReducedMotion() || value === 0 ? value : display
+
   return (
     <span className="tabular-nums">
-      {display}
+      {shownValue}
       {suffix}
     </span>
   )

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import {
   Check,
@@ -48,35 +48,21 @@ export function OutreachPage() {
   const { leads, updateLeadDraft, pushToast } = useApp()
   const [searchParams, setSearchParams] = useSearchParams()
 
-  const defaultId = searchParams.get('lead') || leads[0]?.id || ''
-  const [selectedId, setSelectedId] = useState(defaultId)
-  const [subject, setSubject] = useState('')
-  const [body, setBody] = useState('')
   const [generating, setGenerating] = useState(false)
   const [copied, setCopied] = useState(false)
   const [variantIdx, setVariantIdx] = useState(0)
 
+  const paramLeadId = searchParams.get('lead')
   const selectedLead = useMemo(
-    () => leads.find((l) => l.id === selectedId) ?? leads[0],
-    [leads, selectedId],
+    () => leads.find((l) => l.id === paramLeadId) ?? leads[0],
+    [leads, paramLeadId],
   )
 
-  useEffect(() => {
-    const paramLead = searchParams.get('lead')
-    if (paramLead && leads.some((l) => l.id === paramLead)) {
-      setSelectedId(paramLead)
-    }
-  }, [searchParams, leads])
-
-  useEffect(() => {
-    if (!selectedLead) return
-    setSubject(selectedLead.outreachSubject)
-    setBody(selectedLead.outreachBody)
-    setCopied(false)
-  }, [selectedLead])
+  const subject = selectedLead?.outreachSubject ?? ''
+  const body = selectedLead?.outreachBody ?? ''
 
   const handleSelectLead = (id: string) => {
-    setSelectedId(id)
+    setCopied(false)
     const next = new URLSearchParams(searchParams)
     next.set('lead', id)
     setSearchParams(next)
@@ -94,8 +80,6 @@ export function OutreachPage() {
         selectedLead.suggestedRole,
       )
       setVariantIdx(nextVariant)
-      setSubject(draft.subject)
-      setBody(draft.body)
       updateLeadDraft(selectedLead.id, draft.subject, draft.body)
       setGenerating(false)
       pushToast({
@@ -313,7 +297,6 @@ export function OutreachPage() {
                   type="text"
                   value={subject}
                   onChange={(e) => {
-                    setSubject(e.target.value)
                     if (selectedLead) updateLeadDraft(selectedLead.id, e.target.value, body)
                   }}
                   className="w-full rounded-[10px] border border-[#E5E4F0] bg-[#FBFBFF] px-3.5 py-2.5 text-[14px] font-medium text-[#17182B] transition-colors focus:border-[#6545E8] focus:bg-white focus:outline-none"
@@ -332,7 +315,6 @@ export function OutreachPage() {
                   value={body}
                   rows={12}
                   onChange={(e) => {
-                    setBody(e.target.value)
                     if (selectedLead) updateLeadDraft(selectedLead.id, subject, e.target.value)
                   }}
                   className="w-full flex-1 resize-y rounded-[10px] border border-[#E5E4F0] bg-[#FBFBFF] px-4 py-3.5 text-[14px] leading-relaxed text-[#25273D] transition-colors focus:border-[#6545E8] focus:bg-white focus:outline-none"

@@ -4,16 +4,20 @@ export type LeadStatus = 'New' | 'Reviewed' | 'Outreach Ready' | 'Contacted' | '
 
 export interface TargetCompany {
   id: string
+  accountId?: string
   name: string
   sector: string
   domain: string
+  officialCareerUrl?: string
   region: string
   sizeBand: string
+  researchAngles?: string
   source: 'sample' | 'uploaded'
 }
 
 export interface AssessHubUseCase {
   id: string
+  productId?: string
   title: string
   subtitle: string
   description: string
