@@ -37,7 +37,14 @@ const INTENT_STYLES: Record<
     text: 'text-[#5B3FD4]',
     border: 'border-[#DDD5FB]',
     icon: AlertCircle,
-    label: 'Needs review',
+    label: 'Needs Review',
+  },
+  excluded: {
+    bg: 'bg-[#F1F2F6]',
+    text: 'text-[#6B6E84]',
+    border: 'border-[#D9DBE6]',
+    icon: Minus,
+    label: 'Excluded',
   },
 }
 

@@ -108,7 +108,7 @@ def test_approved_source_policy_blocks_restricted_domains():
         "https://careers.icici.bank.in/CareerApplicant/career/job-listing/",
     )
     assert ok_official is True
-    assert tier_official == "official_company"
+    assert tier_official == "official_careers"
 
     ok_news, tier_news = classify_source_domain("https://economictimes.indiatimes.com/jobs")
     assert ok_news is True
@@ -116,7 +116,7 @@ def test_approved_source_policy_blocks_restricted_domains():
 
     blocked_reddit, tier_reddit = classify_source_domain("https://www.reddit.com/r/jobs/post")
     assert blocked_reddit is False
-    assert tier_reddit == "blocked_unapproved_source"
+    assert tier_reddit == "restricted_or_unreliable"
 
     blocked_sfd, _ = classify_source_domain("https://studyfordreams.in/axis-bank-recruitment-2026")
     blocked_fja, _ = classify_source_domain("https://freejobalertt.com/axis-bank-recruitment-2026")

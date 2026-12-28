@@ -173,6 +173,67 @@ export interface PaginatedLeadsResponse {
   total_pages: number
 }
 
+export interface ApiSignalClassification {
+  id: number
+  lead_id: string
+  intent_label: string
+  confidence: number
+  eligibility_status: string
+  eligibility_reasons: string[]
+  source_category: string
+  reporting_period: string | null
+  date_verification_method: string
+  matched_rules: string[]
+  reasoning: string
+  ai_reasoning: string | null
+  missing_evidence: string[]
+  risk_flags: string[]
+  recommended_next_action: string
+  used_llm: boolean
+  llm_error: string | null
+  classification_version: string
+  classified_at: string
+}
+
+export interface ApiClassMetrics {
+  label: string
+  support: number
+  precision: number
+  recall: number
+  f1: number
+}
+
+export interface ApiBenchmarkRun {
+  id: number
+  total_cases: number
+  correct: number
+  incorrect: number
+  needs_review_count: number
+  excluded_count: number
+  accuracy: number
+  macro_precision: number
+  macro_recall: number
+  macro_f1: number
+  weighted_f1: number
+  per_class: ApiClassMetrics[]
+  labels: string[]
+  confusion_matrix: number[][]
+  classification_version: string
+  created_at: string
+}
+
+export interface ApiBenchmarkCase {
+  fixture_id: string
+  fictional_account: string
+  expected_label: string
+  predicted_label: string
+  correct: boolean
+  matched_rules: string[]
+  reasoning: string
+  age_days: number | null
+  evidence_quality: string
+}
+
 export const api = {
   health: () => request<HealthResponse>('/api/health'),
   getAccounts: () => request<ApiAccount[]>('/api/accounts'),
@@ -217,4 +278,18 @@ export const api = {
       body: JSON.stringify(payload),
     }),
   getEvaluationFixtures: () => request<ApiEvalFixture[]>('/api/evaluation/fixtures'),
+  getLatestClassification: (leadId: string) =>
+    request<ApiSignalClassification | null>(
+      `/api/classification/leads/${encodeURIComponent(leadId)}/latest`,
+    ),
+  classifyLead: (leadId: string, useLlm = false) =>
+    request<ApiSignalClassification>(
+      `/api/classification/leads/${encodeURIComponent(leadId)}?use_llm=${useLlm}`,
+      { method: 'POST' },
+    ),
+  triggerBenchmarkRun: () =>
+    request<ApiBenchmarkRun>('/api/evaluation/benchmark-runs', { method: 'POST' }),
+  getBenchmarkRuns: () => request<ApiBenchmarkRun[]>('/api/evaluation/benchmark-runs'),
+  getBenchmarkRunCases: (runId: number) =>
+    request<ApiBenchmarkCase[]>(`/api/evaluation/benchmark-runs/${runId}/cases`),
 }

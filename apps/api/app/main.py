@@ -2,15 +2,16 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
 from app.routers import router
+from app.routers.classification import router as classification_router
 
 
 app = FastAPI(
     title=settings.app_name,
     version=settings.app_version,
     description=(
-        "Phase 2 backend foundation for AssessHub Intelligence. "
-        "Provides persistent PostgreSQL models, workbook seeding, deterministic deduplication, "
-        "and REST endpoints. Live AI research and enrichment are deferred to Phase 3."
+        "Phase 4 backend for AssessHub Intelligence. "
+        "Provides PostgreSQL persistence, public-source discovery, strict evidence eligibility, "
+        "deterministic workbook rules, Groq intent reasoning, and T01-T12 benchmark evaluation."
     ),
 )
 
@@ -23,3 +24,4 @@ app.add_middleware(
 )
 
 app.include_router(router)
+app.include_router(classification_router)

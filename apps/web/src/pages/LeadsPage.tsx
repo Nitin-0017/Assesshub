@@ -17,7 +17,7 @@ import { StatusBadge } from '../components/ui/StatusBadge'
 import { LeadDetailPanel } from '../components/leads/LeadDetailPanel'
 import { ApiErrorBanner } from '../components/ui/ApiErrorBanner'
 
-const INTENT_TABS = ['All', 'Hot', 'Warm', 'Low intent', 'Needs review']
+const INTENT_TABS = ['All', 'Hot', 'Warm', 'Low', 'Needs Review', 'Excluded']
 type SortKey = 'created_at' | 'company_name' | 'intent_label' | 'status'
 
 export function LeadsPage() {

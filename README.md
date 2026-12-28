@@ -1,12 +1,36 @@
 # AssessHub Intelligence
 
-AI Lead Intelligence & Management Engine — **Phase 3: AI-Powered Public-Source Research Engine**.
-
-> **Scope notice:** Phase 3 implements the modular research provider architecture, safe `robots.txt`-respecting page fetcher, verbatim evidence extractor, Pydantic-validated AI relevance filter, bounded-concurrency discovery engine, Alembic migration `0002_phase3_research_engine`, and upgraded Discovery/Lead Detail UI. **Final Hot/Warm/Low intent classification, paid contact enrichment, and AI outreach generation are deferred to Phase 4.**
+AI Lead Intelligence & Management Engine — **Phase 4: Evidence-Grounded AI Intent Classification & Benchmark Evaluation**.
 
 ---
 
 ## Architecture
+
+```text
+Tavily Discovery
+      ↓
+Public Source Retrieval (robots.txt + SafePageFetcher)
+      ↓
+Evidence Extraction (verbatim quote + verified date only)
+      ↓
+Evidence Eligibility (ELIGIBLE / NEEDS_REVIEW / EXCLUDED reason codes)
+      ↓
+Deterministic Signal Rules (workbook Signal Rules sheet)
+      ↓
+Groq Reasoning (openai/gpt-oss-20b, cannot override mandatory rules)
+      ↓
+Signal Classification (Hot / Warm / Low / Needs Review / Excluded)
+      ↓
+Account-Level Aggregation (history preserved, conflicts flagged)
+      ↓
+PostgreSQL Persistence (Alembic 0001 → 0004)
+      ↓
+Frontend Intelligence Dashboard (React + Vite + Tailwind v4)
+```
+
+---
+
+## Folder Structure
 
 ```text
 apps/
@@ -14,28 +38,30 @@ apps/
   api/                    FastAPI + SQLAlchemy 2 + Alembic + pytest backend
     app/
       core/               Config & database session setup
-      models/             SQLAlchemy ORM tables (accounts, products, leads, discovery_runs, test_signals)
-      schemas/            Pydantic v2 request/response schemas
-      repositories/       Data access, serialization, & deduplication persistence
-      routers/            REST API routes (/api/*)
+      models/             ORM models (accounts, products, leads, discovery_runs, test_signals,
+                          signal_classifications, account_classifications, benchmark_runs, benchmark_case_results)
+      routers/            REST API routes (/api/*, /api/classification/*, /api/evaluation/*)
       services/
-        dedupe.py         Deterministic SHA-256 event fingerprinting
-        research/
-          base_provider.py      Abstract search/LLM contracts & ProviderConfigError
-          query_builder.py      Company/product/role-specific query generation
-          source_policy.py      Approved source tiers & restricted-domain blocking
-          page_fetcher.py       Safe HTTP fetcher (robots.txt, timeouts, retries, no bypasses)
-          evidence_extractor.py Verbatim quote & HTML publication-date extraction
-          search_provider.py    Tavily search provider
-          relevance_filter.py   OpenAI structured JSON relevance filter
-          discovery_engine.py   Bounded-concurrency orchestration service
+        dedupe.py         Canonical URL + SHA-256 event fingerprinting
+        research/         Tavily search, source policy, page fetcher, evidence extractor, discovery engine
+        classification/   Eligibility, deterministic rules, Groq classifier, aggregation, benchmark evaluator
       scripts/seed.py     Idempotent Excel starter-pack seeder
-    alembic/              Migrations 0001_initial_schema → 0002_phase3_research_engine
-    tests/                Deterministic mocked pytest suite (15 tests)
-docs/                     Starter workbook (AssessHub_Project_1_Starter_Data_Pack.xlsx)
+    alembic/versions/     0001 → 0002 → 0003 → 0004
+    tests/                22 automated pytest tests
+docs/                     AssessHub_Project_1_Starter_Data_Pack.xlsx
 docker-compose.yml        Local PostgreSQL 16 service
-.env.example              Environment template (no real secrets)
+.env.example              Environment template (no secrets)
 ```
+
+---
+
+## Classification Rules (Workbook-Grounded)
+
+- **Recency configuration**: `HOT_RECENCY_DAYS=30`, `INTENT_RECENCY_DAYS=90` (defaults matching workbook `Signal Rules` sheet).
+- **Eligibility reason codes**: `ELIGIBLE`, `MISSING_PUBLICATION_DATE`, `STALE_EVIDENCE`, `FUTURE_DATE`, `LOW_SOURCE_CREDIBILITY`, `GENERIC_CAREER_PAGE`, `HISTORICAL_ACTIVITY`, `DUPLICATE_EVIDENCE`, `UNVERIFIED_COMPANY_IDENTITY`.
+- **Operational labels**: `Hot`, `Warm`, `Low`, `Needs Review`, `Excluded`.
+- **AI guardrail**: Groq reasoning cannot override mandatory `Excluded` / `Needs Review` checks, stale rules, or promote non-Hot evidence to `Hot`.
+- **Benchmark separation**: `T01`–`T12` live in `test_signals` / `benchmark_runs` / `benchmark_case_results` and are never mixed into live `leads`.
 
 ---
 
@@ -45,94 +71,68 @@ Copy `.env.example` to `.env` (never commit `.env`):
 
 ```env
 DATABASE_URL=postgresql+psycopg://assesshub:assesshub_dev_password@localhost:5432/assesshub
+TAVILY_API_KEY=
+GROQ_API_KEY=
+GROQ_MODEL=openai/gpt-oss-20b
 SEARCH_PROVIDER=tavily
-SEARCH_API_KEY=
-LLM_PROVIDER=openai
-LLM_API_KEY=
-LLM_MODEL=gpt-4o-mini
+LLM_PROVIDER=groq
 MAX_RESULTS_PER_QUERY=5
 RESEARCH_TIMEOUT_SECONDS=15
 RESEARCH_MAX_RETRIES=2
 RESEARCH_MAX_CONCURRENCY=3
+INTENT_RECENCY_DAYS=90
+HOT_RECENCY_DAYS=30
 VITE_API_BASE_URL=http://localhost:8000
 ```
 
-If `SEARCH_API_KEY` or `LLM_API_KEY` is missing:
-- `GET /api/discovery/providers/status` reports `ready_for_live_research: false` without exposing secrets.
-- `POST /api/discovery/runs` records an honest `failed` run and returns **HTTP 503** — it never simulates successful research.
-
 ---
 
-## Local Setup & Migrations
+## Local Setup & Commands
 
 ```bash
-# 1. Start PostgreSQL
-docker compose up -d postgres
+# Start PostgreSQL (Homebrew or Docker Compose)
+brew services start postgresql@16
+# or: docker compose up -d postgres
 
-# 2. Install backend deps
-uv venv apps/api/.venv
-uv pip install --python apps/api/.venv/bin/python -r apps/api/requirements.txt
-
-# 3. Apply Alembic migrations (0001 + 0002)
+# Apply all migrations (0001 -> 0004)
 cd apps/api && .venv/bin/alembic upgrade head
 
-# 4. Seed starter workbook (6 products, 10 accounts, 12 synthetic fixtures; 0 live leads)
-cd apps/api && PYTHONPATH=. .venv/bin/python -m app.scripts.seed
+# Seed workbook data (idempotent)
+PYTHONPATH=apps/api apps/api/.venv/bin/python -m app.scripts.seed
 
-# 5. Start FastAPI backend
+# Run FastAPI backend
 cd apps/api && .venv/bin/uvicorn app.main:app --reload --port 8000
 
-# 6. Start React frontend
-cd apps/web && npm install && npm run dev
-```
+# Run React frontend
+npm --prefix apps/web run dev
 
----
-
-## API Endpoints
-
-| Method | Endpoint | Description |
-|---|---|---|
-| `GET` | `/api/health` | API + database connectivity check |
-| `GET` | `/api/accounts` / `/api/products` | Seeded workbook accounts & products |
-| `GET` | `/api/dashboard/summary` | Live DB counts, intent breakdown, recent runs |
-| `GET` | `/api/leads` | Paginated leads (`search`, `intent`, `status`, `sort_by`, `sort_dir`) |
-| `POST` | `/api/leads` | Create lead with deterministic dedupe (`409` on duplicate) |
-| `GET` | `/api/leads/{lead_id}` | Single lead detail with evidence & missing flags |
-| `PATCH` | `/api/leads/{lead_id}/status` | Persist lead status change |
-| `GET` | `/api/discovery/providers/status` | Provider readiness (never exposes secrets) |
-| `POST` | `/api/discovery/runs` | Trigger real research run (HTTP 503 if keys missing) |
-| `GET` | `/api/discovery/runs` | List discovery runs with telemetry |
-| `GET` | `/api/discovery/runs/{run_id}` | Run detail & metrics |
-| `GET` | `/api/discovery/runs/{run_id}/results` | Evidence-backed leads from a run |
-| `GET` | `/api/discovery/runs/{run_id}/logs` | Safe structured execution logs |
-| `GET` | `/api/evaluation/fixtures` | 12 synthetic fixtures (`T01`–`T12`) |
-| `GET` | `/api/evaluation/fixtures/inputs` | Classifier-safe inputs (no expected labels) |
-
----
-
-## Testing
-
-```bash
-# Backend deterministic pytest suite (mocked providers + isolated SQLite)
+# Run backend pytest suite
 apps/api/.venv/bin/pytest -c apps/api/pytest.ini apps/api/tests -v
 
-# Frontend build & lint
+# Build & lint frontend
 npm --prefix apps/web run build && npm --prefix apps/web run lint
 ```
 
 ---
 
-## Estimated Cost per Controlled Run (10 accounts, P01)
+## Key Phase 4 Endpoints
 
-- **Search (Tavily basic)**: ~3–4 queries/account × 10 accounts = ~35 queries/run (within Tavily free tier / ~\$0.03–\$0.15 depending on plan).
-- **LLM (`gpt-4o-mini`)**: ~20–40 short evidence checks/run (~1k tokens each) ≈ **\$0.01–\$0.03/run**.
-- Total estimated cost: **under \$0.20 per 10-account run** (actual usage depends on provider pricing and number of accessible pages).
+- `GET  /api/classification/eligibility/{lead_id}`
+- `GET  /api/classification/leads/{lead_id}/latest`
+- `POST /api/classification/leads/{lead_id}?use_llm=true|false`
+- `POST /api/classification/accounts/{account_id}?product_id=P01&use_llm=true|false`
+- `POST /api/classification/discovery-runs/{run_id}?use_llm=true|false`
+- `GET  /api/classification/accounts/{account_id}/history`
+- `POST /api/evaluation/benchmark-runs`
+- `GET  /api/evaluation/benchmark-runs`
+- `GET  /api/evaluation/benchmark-runs/{run_id}`
+- `GET  /api/evaluation/benchmark-runs/{run_id}/cases`
 
 ---
 
 ## Known Limitations
 
-- **Final Hot/Warm/Low classification** is deferred to Phase 4 — Phase 3 assigns provisional `Needs review`.
-- **Semantic deduplication** across differently worded reposts is deferred; Phase 3 uses deterministic SHA-256 fingerprinting.
-- **Live validation & PostgreSQL runtime testing**: Require a running Docker/PostgreSQL daemon plus valid `SEARCH_API_KEY` and `LLM_API_KEY`.
-- No paid contact enrichment or external email sending.
+- Synthetic `T01`–`T12` benchmark accuracy (`12/12` deterministic rules) does **not** prove real-world classification accuracy.
+- Undated official company pages/annual reports stay `Needs Review` until an explicit publication date is confirmed.
+- No automated outreach generation, paid contact enrichment, or email sending is implemented.
+- Browser-based visual QA remains pending when Chrome remote debugging is unavailable.

@@ -34,6 +34,10 @@ class Settings(BaseSettings):
     research_max_retries: int = 2
     research_max_concurrency: int = 3
     llm_pacing_seconds: float = 0.75
+    # Phase 4 configurable recency windows (workbook rules: Hot <=30d, Warm <=90d)
+    intent_recency_days: int = 90
+    hot_recency_days: int = 30
+    classification_version: str = "phase4-v1"
 
     @property
     def cors_origin_list(self) -> list[str]:
