@@ -1,0 +1,178 @@
+export const API_BASE_URL = (
+  import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000'
+).replace(/\/$/, '')
+
+export interface HealthResponse {
+  status: string
+  database: string
+  service: string
+  version: string
+  phase: string
+}
+
+export interface ApiAccount {
+  id: number
+  account_id: string
+  company_name: string
+  sector: string
+  target_role: string
+  research_angles: string | null
+  official_career_url: string | null
+  created_at: string
+}
+
+export interface ApiProduct {
+  id: number
+  product_id: string
+  product_name: string
+  description: string
+  customer_challenge: string | null
+  likely_buyer: string | null
+  source_url: string | null
+}
+
+export interface ApiLead {
+  id: number
+  lead_id: string
+  account_id: string | null
+  company_name: string
+  product_id: string | null
+  event_summary: string
+  published_date: string | null
+  exact_source_url: string | null
+  intent_label: string
+  reason: string
+  buyer_role: string | null
+  verified_contact: string | null
+  outreach_draft: string | null
+  status: string
+  supporting_evidence_extract: string | null
+  retrieved_date: string | null
+  event_fingerprint: string
+  created_at: string
+  updated_at: string
+}
+
+export interface PaginatedLeadsResponse {
+  items: ApiLead[]
+  total: number
+  page: number
+  page_size: number
+  total_pages: number
+}
+
+export interface ApiDiscoveryRun {
+  id: number
+  product_id: string | null
+  status: string
+  started_at: string
+  completed_at: string | null
+  companies_processed: number
+  signals_found: number
+  duplicates_skipped: number
+  note: string | null
+}
+
+export interface ApiDashboardSummary {
+  accounts_total: number
+  products_total: number
+  leads_total: number
+  qualified_leads: number
+  hot_leads: number
+  warm_leads: number
+  low_intent_leads: number
+  needs_review_leads: number
+  evaluation_fixtures_total: number
+  discovery_runs_total: number
+  intent_breakdown: { name: string; count: number }[]
+  recent_runs: ApiDiscoveryRun[]
+  phase_notice: string
+}
+
+export interface ApiEvalFixture {
+  id: number
+  fixture_id: string
+  fictional_account: string
+  age_days: number | null
+  simulated_evidence_text: string
+  evidence_quality: string
+  expected_label: string
+  expected_reason: string
+}
+
+export class ApiError extends Error {
+  status: number
+  constructor(message: string, status: number) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+  }
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const url = `${API_BASE_URL}${path}`
+  const response = await fetch(url, {
+    ...init,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(init?.headers ?? {}),
+    },
+  })
+
+  if (!response.ok) {
+    let message = `API request failed (${response.status})`
+    try {
+      const body = (await response.json()) as { detail?: unknown }
+      if (typeof body.detail === 'string') {
+        message = body.detail
+      } else if (body.detail && typeof body.detail === 'object' && 'message' in body.detail) {
+        message = String((body.detail as { message: unknown }).message)
+      }
+    } catch {
+      // Keep default message
+    }
+    throw new ApiError(message, response.status)
+  }
+
+  return (await response.json()) as T
+}
+
+export const api = {
+  health: () => request<HealthResponse>('/api/health'),
+  getAccounts: () => request<ApiAccount[]>('/api/accounts'),
+  getProducts: () => request<ApiProduct[]>('/api/products'),
+  getDashboardSummary: () => request<ApiDashboardSummary>('/api/dashboard/summary'),
+  getLeads: (params?: {
+    search?: string
+    intent?: string
+    status?: string
+    sort_by?: string
+    sort_dir?: 'asc' | 'desc'
+    page?: number
+    page_size?: number
+  }) => {
+    const qs = new URLSearchParams()
+    if (params?.search) qs.set('search', params.search)
+    if (params?.intent && params.intent !== 'All') qs.set('intent', params.intent)
+    if (params?.status && params.status !== 'All') qs.set('status', params.status)
+    if (params?.sort_by) qs.set('sort_by', params.sort_by)
+    if (params?.sort_dir) qs.set('sort_dir', params.sort_dir)
+    if (params?.page) qs.set('page', String(params.page))
+    if (params?.page_size) qs.set('page_size', String(params.page_size))
+    const query = qs.toString()
+    return request<PaginatedLeadsResponse>(`/api/leads${query ? `?${query}` : ''}`)
+  },
+  getLead: (leadId: string) => request<ApiLead>(`/api/leads/${encodeURIComponent(leadId)}`),
+  updateLeadStatus: (leadId: string, status: string) =>
+    request<ApiLead>(`/api/leads/${encodeURIComponent(leadId)}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    }),
+  getDiscoveryRuns: () => request<ApiDiscoveryRun[]>('/api/discovery/runs'),
+  createDiscoveryRun: (payload: { product_id?: string; note?: string }) =>
+    request<ApiDiscoveryRun>('/api/discovery/runs', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  getEvaluationFixtures: () => request<ApiEvalFixture[]>('/api/evaluation/fixtures'),
+}
