@@ -7,6 +7,11 @@ APPROVED_TOOLS = (
     "validate_evidence",
     "classify_evidence",
     "aggregate_account_intelligence",
+    # Phase 6 extensions
+    "get_existing_decision_makers",
+    "discover_decision_makers",
+    "verify_decision_maker",
+    "generate_outreach_draft",
 )
 
 

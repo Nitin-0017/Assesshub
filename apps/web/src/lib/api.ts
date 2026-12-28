@@ -276,6 +276,57 @@ export interface ApiAgentStep {
   error_message: string | null
 }
 
+export interface ApiDecisionMaker {
+  id: number
+  account_id: string
+  full_name: string
+  current_title: string | null
+  role_category: string
+  seniority_level: string | null
+  company_name: string
+  professional_profile_url: string | null
+  business_email: string | null
+  contact_verification_status: string
+  identity_verification_status: string
+  verification_confidence: number | null
+  evidence_count: number
+  created_at: string
+  updated_at: string
+}
+
+export interface ApiDecisionMakerEvidence {
+  id: number
+  decision_maker_id: number
+  source_url: string
+  source_domain: string
+  source_tier: string
+  evidence_excerpt: string
+  publication_date: string | null
+  date_verification_status: string
+  supports_current_role: boolean
+  discovered_at: string
+}
+
+export interface ApiOutreachDraft {
+  id: number
+  account_id: string
+  lead_id: string | null
+  decision_maker_id: number | null
+  product_id: string
+  channel: string
+  subject: string | null
+  body: string
+  personalization_summary: string
+  evidence_references: string[]
+  warnings: string[]
+  validation_status: string
+  draft_status: string
+  generated_by_model: string | null
+  created_at: string
+  updated_at: string
+  approved_at: string | null
+}
+
 export interface ApiAuditRow {
   lead_id: string
   account_id: string | null
@@ -384,4 +435,38 @@ export const api = {
     request<ApiAgentAccountRun[]>(`/api/agent/runs/${runId}/accounts`),
   cancelAgentRun: (runId: number) =>
     request<ApiAgentRun>(`/api/agent/runs/${runId}/cancel`, { method: 'POST' }),
+  discoverDecisionMakers: (payload: { account_id: string; product_id: string }) =>
+    request<{ discovered_count: number; verified_count: number; stop_reason: string }>(
+      '/api/decision-makers/discover',
+      { method: 'POST', body: JSON.stringify(payload) },
+    ),
+  getDecisionMakers: (accountId?: string) =>
+    request<ApiDecisionMaker[]>(
+      `/api/decision-makers${accountId ? `?account_id=${encodeURIComponent(accountId)}` : ''}`,
+    ),
+  getDecisionMakerEvidence: (dmId: number) =>
+    request<ApiDecisionMakerEvidence[]>(`/api/decision-makers/${dmId}/evidence`),
+  generateOutreachDraft: (payload: {
+    lead_id: string
+    decision_maker_id?: number | null
+    channel: 'email' | 'linkedin_note' | 'linkedin_followup'
+    allow_low_intent?: boolean
+  }) =>
+    request<ApiOutreachDraft>('/api/outreach/generate', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  getOutreachDrafts: (leadId?: string) =>
+    request<ApiOutreachDraft[]>(
+      `/api/outreach/drafts${leadId ? `?lead_id=${encodeURIComponent(leadId)}` : ''}`,
+    ),
+  updateOutreachDraft: (draftId: number, payload: { subject?: string | null; body: string }) =>
+    request<ApiOutreachDraft>(`/api/outreach/drafts/${draftId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+  approveOutreachDraft: (draftId: number) =>
+    request<ApiOutreachDraft>(`/api/outreach/drafts/${draftId}/approve`, { method: 'POST' }),
+  rejectOutreachDraft: (draftId: number) =>
+    request<ApiOutreachDraft>(`/api/outreach/drafts/${draftId}/reject`, { method: 'POST' }),
 }

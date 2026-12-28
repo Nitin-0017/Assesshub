@@ -10,6 +10,12 @@ from app.models.classification import (
     SignalClassification,
 )
 from app.models.agent import AgentAccountRun, AgentRun, AgentStep
+from app.models.phase6 import (
+    DecisionMaker,
+    DecisionMakerDiscoveryRun,
+    DecisionMakerEvidence,
+    OutreachDraft,
+)
 
 __all__ = [
     "Account",
@@ -24,4 +30,8 @@ __all__ = [
     "AgentRun",
     "AgentAccountRun",
     "AgentStep",
+    "DecisionMaker",
+    "DecisionMakerEvidence",
+    "DecisionMakerDiscoveryRun",
+    "OutreachDraft",
 ]

@@ -4,6 +4,7 @@ from app.core.config import settings
 from app.routers import router
 from app.routers.agent import router as agent_router
 from app.routers.classification import router as classification_router
+from app.routers.phase6 import router as phase6_router
 
 
 app = FastAPI(
@@ -27,3 +28,4 @@ app.add_middleware(
 app.include_router(router)
 app.include_router(classification_router)
 app.include_router(agent_router)
+app.include_router(phase6_router)

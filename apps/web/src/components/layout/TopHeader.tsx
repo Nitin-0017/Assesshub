@@ -19,6 +19,10 @@ const ROUTE_META: Record<string, { label: string; context: string }> = {
     label: 'Leads',
     context: 'Live opportunity pipeline',
   },
+  '/decision-makers': {
+    label: 'Decision-Makers',
+    context: 'Public-source verified leadership intelligence',
+  },
   '/outreach': {
     label: 'Outreach',
     context: 'Draft workspace',

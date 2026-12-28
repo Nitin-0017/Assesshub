@@ -7,6 +7,7 @@ import {
   Compass,
   LayoutGrid,
   Mail,
+  UserCheck,
   Users,
   X,
 } from 'lucide-react'
@@ -19,6 +20,7 @@ const NAV_ITEMS = [
   { path: '/agent', label: 'Agent', icon: Bot },
   { path: '/discovery', label: 'Discovery', icon: Compass },
   { path: '/leads', label: 'Leads', icon: Users },
+  { path: '/decision-makers', label: 'Contacts', icon: UserCheck },
   { path: '/outreach', label: 'Outreach', icon: Mail },
   { path: '/evaluation', label: 'Evaluation', icon: BarChart3 },
 ]
